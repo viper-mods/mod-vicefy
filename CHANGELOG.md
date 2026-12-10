@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.5
+
+- **Controller menus**: this mod's menu now works with a controller, a native DualSense included. Press **L3 + R3** to open it (with several mods, pick it in the "VIper Mods" list); the D-pad or left stick moves, A / Cross selects, B / Circle goes back, LB / RB change pages, and L3 + R3 closes it. `[viper] pad_menu = false` in its settings turns this off (VIper aa18256e).
+
 ## v0.2.4
 
 - **Radio on foot now plays.** The game plays the radio on foot only through headphones, so
