@@ -1,0 +1,7 @@
+# What the VIper marketplace needs to know about this mod. The version is the one in Cargo.toml.
+id = "vicefy"
+dll = "viper_vicefy.dll"
+name = "Vicefy (Phone Music & Radio Player)"
+description = "In-game Spotify/Apple Music-style phone music player for GTA VI. Browse and favorite unlocked GTA VI radio stations, skip tracks (Alt+P / Alt+N, rebindable), play optional local MP3/WAV tracks on foot from mods/viper-vicefy/music/, view a sleek Now Playing HUD banner, and optionally enable Require Headphones / AirPods mode with a one-click Equip/Toggle Headphones helper."
+license = "GPL-3.0-or-later"
+abi = 2

@@ -1,0 +1,25 @@
+[package]
+name = "viper-vicefy"
+description = "Vicefy — GTA VI in-game phone music streaming app (Spotify/Apple Music satire) with GTA VI radio station browser & wheel focus, on-foot local MP3/WAV playback, favorites, Now Playing HUD, optional Require Headphones/AirPods mode, and Auto-Pause in cutscenes/water."
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[lib]
+name = "viper_vicefy"
+crate-type = ["cdylib"]
+
+[dependencies]
+viper = { git = "https://github.com/viper-community/viper", rev = "e6ac0ebb77d3ea28f64c2e4d4a342ee9b237bac7" }
+viper-rt = { git = "https://github.com/viper-community/viper", rev = "e6ac0ebb77d3ea28f64c2e4d4a342ee9b237bac7" }
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = false
+strip = true
