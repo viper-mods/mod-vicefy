@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.2.4
+
+- **Radio on foot now plays.** The game plays the radio on foot only through headphones, so
+  Play said "Playing" while you heard nothing. Starting a radio station on foot now puts the
+  game's headphones on for you, if one of them fits your character (take them off again in
+  Phone Options). Without headphones the banner says why it is silent instead of "Playing".
+- Equip / Toggle Headphones now tries every headphone item, not only the first 16.
+- Num 8 is labelled for what it does: with your own music it skips to the next track, on the
+  radio it goes to the next station. Choosing or skipping single radio songs is not possible
+  yet: the game has no command for it that Vicefy can use so far.
+- The log notes when Vicefy puts headphones on, and whether that worked.
+
 ## v0.2.3
 
 - **Fix: no more crash when the menu opens.** The previous release was built on a VIper menu change (text that shrinks to fit) that made the game crash with a "device removed" error whenever this mod's menu opened. The menu is back to the VIper 0.2.24 one; your keys and settings are kept (VIper 8711262f).

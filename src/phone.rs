@@ -195,7 +195,17 @@ impl FavoriteList {
     }
 }
 
+#[cfg(test)]
 pub fn format_hud_banner(state: PlaybackState, title: &str, in_vehicle: bool, wearing_headphones: bool) -> String {
+    format_hud_banner_for(state, title, in_vehicle, wearing_headphones, false)
+}
+
+/// The banner, knowing whether the source is the game radio (`radio`). On foot the game plays the
+/// radio only through headphones, so without them the banner says so instead of "Playing".
+pub fn format_hud_banner_for(state: PlaybackState, title: &str, in_vehicle: bool, wearing_headphones: bool, radio: bool) -> String {
+    if radio && state.is_playing() && !in_vehicle && !wearing_headphones {
+        return format!("Vicefy | Radio: {title} — on foot the game plays the radio only through headphones");
+    }
     let device = if in_vehicle {
         "Car Stereo"
     } else if wearing_headphones {
@@ -246,6 +256,9 @@ pub struct Phone {
     pub headphone_hashes: Vec<u32>,
     headphone_cursor: usize,
     equip_in_flight: bool,
+    /// The radio was started on foot without headphones: put the game's headphones on (the
+    /// game plays the radio on foot only through them). Handled by the app's poll.
+    pub want_radio_headphones: bool,
 
     pub last_in_vehicle: bool,
     pub last_wearing_headphones: bool,
@@ -289,6 +302,7 @@ impl Phone {
             headphone_hashes: Vec::new(),
             headphone_cursor: 0,
             equip_in_flight: false,
+            want_radio_headphones: false,
             last_in_vehicle: false,
             last_wearing_headphones: false,
             last_live_station: 0,
@@ -370,7 +384,7 @@ impl Phone {
         if !self.now_playing_hud {
             return;
         }
-        let msg = format_hud_banner(self.playback, &self.active_title(g), self.last_in_vehicle, self.last_wearing_headphones);
+        let msg = format_hud_banner_for(self.playback, &self.active_title(g), self.last_in_vehicle, self.last_wearing_headphones, self.source == SourceMode::Radio);
         let _ = g.help_text(&msg, HUD_BANNER_MS);
         self.hud_active = true;
     }
@@ -399,6 +413,18 @@ impl Phone {
                 self.locked_by_us.push(st.hash);
             }
         }
+    }
+
+    /// After the radio starts: on foot without headphones, ask for the game's headphones.
+    fn request_radio_headphones(&mut self) {
+        if self.source == SourceMode::Radio && self.playback.is_playing() && !self.last_in_vehicle && !self.last_wearing_headphones && !self.headphone_hashes.is_empty() {
+            self.want_radio_headphones = true;
+        }
+    }
+
+    /// Takes the pending headphone request (see [`Phone::want_radio_headphones`]).
+    pub fn take_radio_headphones_request(&mut self) -> bool {
+        core::mem::take(&mut self.want_radio_headphones) && !self.last_in_vehicle && !self.last_wearing_headphones && !self.equip_in_flight
     }
 
     fn close_local(&mut self) {
@@ -469,6 +495,7 @@ impl Phone {
                 if let Some(st) = self.catalog.current().map(|s| s.hash) {
                     self.focus_radio_station(g, st);
                 }
+                self.request_radio_headphones();
             }
         }
     }
@@ -546,6 +573,7 @@ impl Phone {
         if let Some(next) = self.catalog.next_station().map(|s| s.hash) {
             self.playback = PlaybackState::Playing;
             self.focus_radio_station(g, next);
+            self.request_radio_headphones();
             beep(g, true);
             self.show_hud(g);
         } else {
@@ -565,6 +593,7 @@ impl Phone {
         if self.catalog.select_by_hash(hash).is_some() {
             self.playback = PlaybackState::Playing;
             self.focus_radio_station(g, hash);
+            self.request_radio_headphones();
             beep(g, true);
             self.show_hud(g);
         }
@@ -666,6 +695,7 @@ impl Phone {
             return Ok(None);
         }
         if self.equip_in_flight {
+            viper::log!("vicefy: headphones already being put on");
             let _ = g.notify("Vicefy: Equipping headphones...");
             return Ok(None);
         }
@@ -682,21 +712,25 @@ impl Phone {
             return Ok(None);
         }
         let total = self.headphone_hashes.len();
-        let added = (0..total.min(16)).map(|a| (self.headphone_cursor + a) % total).find(|&i| outfit.add(g, Item { hash: self.headphone_hashes[i], variant: 0 }).is_ok());
+        // Most headphone items fit only some bodies: try them all.
+        let added = (0..total).map(|a| (self.headphone_cursor + a) % total).find(|&i| outfit.add(g, Item { hash: self.headphone_hashes[i], variant: 0 }).is_ok());
         let Some(i) = added else {
             outfit.release(g);
+            viper::log!("vicefy: none of the {total} headphone items fits this character model");
             beep(g, false);
             let _ = g.notify("Vicefy: No compatible headphones for this character model");
             return Ok(None);
         };
         self.headphone_cursor = (i + 1) % total;
         self.equip_in_flight = true;
+        viper::log!("vicefy: putting on headphone item {:#010x}", self.headphone_hashes[i]);
         Ok(Some(outfit))
     }
 
     /// The game applied (or refused) the headphones from [`Phone::toggle_headphones`].
     pub fn headphones_applied(&mut self, g: &Game<'_>, ok: bool) {
         self.equip_in_flight = false;
+        viper::log!("vicefy: headphones {}", if ok { "on" } else { "could not be put on" });
         if ok {
             self.last_wearing_headphones = true;
             beep(g, true);
@@ -792,6 +826,10 @@ mod tests {
         assert_eq!(format_hud_banner(PlaybackState::Playing, "Vice City FM", false, true), "Vicefy | Playing: Vice City FM [Headphones]");
         assert_eq!(format_hud_banner(PlaybackState::Playing, "Vice City FM", true, false), "Vicefy | Playing: Vice City FM [Car Stereo]");
         assert!(format_hud_banner(PlaybackState::Paused(PauseReason::NoHeadphones), "x", false, false).contains("headphones/earbuds"));
+        // The radio on foot without headphones is silent in the game: never "Playing" then.
+        assert!(format_hud_banner_for(PlaybackState::Playing, "Vice City FM", false, false, true).contains("only through headphones"));
+        assert_eq!(format_hud_banner_for(PlaybackState::Playing, "Vice City FM", false, true, true), "Vicefy | Playing: Vice City FM [Headphones]");
+        assert_eq!(format_hud_banner_for(PlaybackState::Playing, "Vice City FM", true, false, true), "Vicefy | Playing: Vice City FM [Car Stereo]");
     }
 
     #[test]

@@ -296,6 +296,14 @@ fn register(m: &mut Mod) {
         let t = a.clone();
         g.every(phone::POLL_INTERVAL_MS, move |g| {
             t.borrow_mut().phone.tick(g);
+            // The radio started on foot: the game plays it only through headphones, so put them on.
+            if t.borrow_mut().phone.take_radio_headphones_request() {
+                let _ = g.notify("Vicefy: putting on headphones (on foot the game plays the radio only through them)");
+                vlog!("vicefy: radio started on foot without headphones; putting headphones on");
+                if let Err(e) = toggle_headphones(&t, g) {
+                    vlog!("vicefy: headphones: {e:?}");
+                }
+            }
             Ok(Flow::Continue)
         });
         Ok(())

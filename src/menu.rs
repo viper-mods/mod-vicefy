@@ -118,7 +118,7 @@ impl VicefyMenu {
                     Row::action(label).detail(detail).description("Select to show the Now Playing banner.")
                 }
                 MainRow::PlayPause => Row::action("Play / Pause").detail(app.keys.0.clone()).description("Play or pause the phone player (rebindable: vicefy_play_pause)."),
-                MainRow::Next => Row::action("Next Track").detail(app.keys.1.clone()).description("Next local track or radio station; during a chase, the next chase track."),
+                MainRow::Next => Row::action(if p.source == SourceMode::Radio { "Next Station" } else { "Next Track" }).detail(app.keys.1.clone()).description("Your own music: the next track. Radio: the next station (Vicefy can't pick or skip radio songs yet). During a chase: the next chase track."),
                 MainRow::Stations => Row::submenu("Browse Radio Stations").detail(format!("{}", p.catalog.stations.len())).description("Tune to any unlocked GTA VI radio station and favorite it."),
                 MainRow::Favorites => Row::submenu("Favorites").detail(format!("{}", p.favorites.hashes.len())).description("Your saved stations."),
                 MainRow::Local => Row::submenu("Local Music Library")
