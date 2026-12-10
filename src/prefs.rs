@@ -69,8 +69,9 @@ const LEGACY_KEYS: &[(&str, &str)] = &[
 
 pub const KEY_PLAY_PAUSE: &str = "vicefy_play_pause";
 pub const KEY_NEXT_TRACK: &str = "vicefy_next_track";
-pub const DEFAULT_PLAY_PAUSE: &str = "Alt+P";
-pub const DEFAULT_NEXT_TRACK: &str = "Alt+N";
+/// Plain number-pad keys (see `hotkeys`); Alt+P / Alt+N before 0.2.2.
+pub const DEFAULT_PLAY_PAUSE: &str = "Numpad7";
+pub const DEFAULT_NEXT_TRACK: &str = "Numpad8";
 
 /// Police Chase OST action -> Vicefy action.
 const LEGACY_ACTIONS: &[(&str, &str)] = &[

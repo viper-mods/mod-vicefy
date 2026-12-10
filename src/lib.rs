@@ -3,7 +3,7 @@
 //! - **Phone Player**: GTA VI radio stations (browse, favorite, focus the radio wheel on one) and
 //!   your own MP3/WAV files from `mods\viper-vicefy\music\`, with a Now Playing banner, auto-pause
 //!   in cutscenes and water, and an optional "require headphones on foot" mode.
-//!   Keys: Play / Pause `Alt+P`, Next Track `Alt+N` (rebindable).
+//!   Keys: Play / Pause `Numpad7`, Next Track `Numpad8` (rebindable).
 //! - **Chase Soundtrack** (formerly the Police Chase OST mod): your own MP3/WAV chase music plays
 //!   while you have a wanted level, picked by wanted stars from optional `low\`, `mid\`, `high\`
 //!   subfolders, and fades out when you escape.
@@ -27,6 +27,7 @@ macro_rules! vlog {
 
 mod chase;
 mod files;
+mod hotkeys;
 mod menu;
 mod phone;
 mod player;
@@ -54,11 +55,17 @@ viper::register!(register);
 pub struct App {
     pub phone: Phone,
     pub chase: Chase,
+    /// Play / Pause and Next Track keys as the player reads them (their bindings, else the defaults).
+    pub keys: (alloc::string::String, alloc::string::String),
 }
 
 impl App {
     fn new() -> Self {
-        Self { phone: Phone::new(), chase: Chase::new() }
+        Self {
+            phone: Phone::new(),
+            chase: Chase::new(),
+            keys: (hotkeys::pretty_key(prefs::DEFAULT_PLAY_PAUSE), hotkeys::pretty_key(prefs::DEFAULT_NEXT_TRACK)),
+        }
     }
 
     /// The chase has the player while it plays; the phone gets it back afterwards.
@@ -194,13 +201,22 @@ fn register(m: &mut Mod) {
     // One menu; the launcher assigns it a free F5-F12 key.
     m.mod_menu(menu::VicefyMenu::new(app.clone()));
 
+    // The one-time move off the old Alt+P / Alt+N defaults runs before the keys are bound, so a
+    // moved key works from this start on.
+    let keys = hotkeys::load_and_migrate();
+    {
+        let label = |a: &str, d: &str| hotkeys::key_label(hotkeys::key_now(m, keys.as_ref(), a), d);
+        app.borrow_mut().keys =
+            (label(prefs::KEY_PLAY_PAUSE, prefs::DEFAULT_PLAY_PAUSE), label(prefs::KEY_NEXT_TRACK, prefs::DEFAULT_NEXT_TRACK));
+    }
+
     let a = app.clone();
-    m.action(prefs::KEY_PLAY_PAUSE, Chord::new(Key::P).alt(), move |g| {
+    hotkeys::action_now(m, keys.as_ref(), prefs::KEY_PLAY_PAUSE, Chord::new(Key::Numpad7), move |g| {
         a.borrow_mut().play_pause(g);
         Ok(())
     });
     let a = app.clone();
-    m.action(prefs::KEY_NEXT_TRACK, Chord::new(Key::N).alt(), move |g| {
+    hotkeys::action_now(m, keys.as_ref(), prefs::KEY_NEXT_TRACK, Chord::new(Key::Numpad8), move |g| {
         a.borrow_mut().next(g);
         Ok(())
     });

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.2
+
+- Built on VIper framework 9d713180: menu text that is too long now shrinks, then ends in "…".
+- New default keys, plain number-pad keys: Play / Pause **Num 7** (was Alt+P), Next Track
+  **Num 8** (was Alt+N). Keyboard and Mouse Settings uses Alt to switch shoulders and N for
+  another action, so the old chords also did those. Keys still on the old defaults (which earlier
+  versions wrote into the settings file) move once, in the same game; keys you set yourself stay.
+  The menu and the settings page show the new keys.
+
 ## v0.2.1
 
 - The store entry now describes every feature of the phone player and the chase soundtrack,
