@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.1
+
+- The store entry now describes every feature of the phone player and the chase soundtrack,
+  with their keys. No change in the game.
+
 ## v0.2.0
 
 Police Chase OST is now part of Vicefy, as the **Chase Soundtrack**.
