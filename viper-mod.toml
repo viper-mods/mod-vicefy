@@ -1,7 +1,8 @@
 # What the VIper marketplace needs to know about this mod. The version is the one in Cargo.toml.
 id = "vicefy"
 dll = "viper_vicefy.dll"
-name = "Vicefy (Phone Music & Radio Player)"
-description = "In-game Spotify/Apple Music-style phone music player for GTA VI. Browse and favorite unlocked GTA VI radio stations, skip tracks (Alt+P / Alt+N, rebindable), play optional local MP3/WAV tracks on foot from mods/viper-vicefy/music/, view a sleek Now Playing HUD banner, and optionally enable Require Headphones / AirPods mode with a one-click Equip/Toggle Headphones helper."
+name = "Vicefy (Phone Music & Chase Soundtrack)"
+description = "A phone music player for GTA VI: tune and favorite the game's radio stations or play your own MP3/WAV files (mods/viper-vicefy/music/), with a Now Playing banner, auto-pause in cutscenes and water, and an optional headphones-only mode. Includes the Chase Soundtrack (formerly Police Chase OST): your own chase music plays while you're wanted, picked by wanted stars, and fades out when you escape. Alt+P / Alt+N, rebindable."
 license = "GPL-3.0-or-later"
 abi = 2
+ui = "viper_vicefy.ui.html"

@@ -1,7 +1,16 @@
-# Vicefy (Phone Music & Radio Player)
+# Vicefy (Phone Music & Chase Soundtrack)
 
-An in-game phone music player for GTA VI: GTA VI radio stations with favorites, your own local
-MP3/WAV files, a Now Playing banner and an optional "require headphones" mode.
+An in-game phone music player for GTA VI, plus a chase soundtrack.
+
+- **Phone Player**: tune and favorite the game's radio stations, or play your own MP3/WAV files
+  from `mods\viper-vicefy\music\`. Now Playing banner, auto-pause in cutscenes and water, and an
+  optional "require headphones on foot" mode. Keys: Play / Pause `Alt+P`, Next Track `Alt+N`.
+- **Chase Soundtrack** (formerly Police Chase OST): your own MP3/WAV chase music plays while
+  you're wanted and fades out when you escape. Put tracks in `mods\viper-vicefy\chase\` (or
+  keep using `mods\viper-police-chase-ost\tracks\`), optionally in `low\`, `mid\` and `high\`
+  subfolders by wanted stars.
+
+Both parts can be switched off on their own in the Vicefy menu or the launcher's settings page.
 
 A [VIper](https://github.com/viper-community/viper) mod for GTA VI. Install it from the mod store
 in the VIper launcher.

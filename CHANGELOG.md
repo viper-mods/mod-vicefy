@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.2.0
+
+Police Chase OST is now part of Vicefy, as the **Chase Soundtrack**.
+
+- One menu with two sections, Phone Player and Chase Soundtrack, each with its own on/off
+  switch. Phone options (headphones, banner, auto-pause) moved to a Phone Options page.
+- Chase Soundtrack: your own MP3/WAV tracks play while you have a wanted level, picked from
+  optional `low\` (1-2 stars), `mid\` (3) and `high\` (4+) subfolders, and fade out when you
+  escape. Skip, test playback, track browser with search, volume, fade-out, shuffle and track
+  notifications, as in Police Chase OST.
+- One audio player for both: chase music pauses your phone music, which carries on where it
+  stopped after the chase. Two tracks never play at once.
+- Next Track (`Alt+N`) skips the chase track while chase music plays.
+- Coming from Police Chase OST: on the first start its settings (`settings.toml` and
+  `viper_police_chase_ost.toml`) and key bindings are carried over, and its music folder
+  `mods\viper-police-chase-ost\tracks\` stays in use. No files are moved. New installs use
+  `mods\viper-vicefy\chase\`. The menu shows which folder is in use.
+- Key changes: Police Chase OST's own menu key (`F10`) is gone; its settings are in the Vicefy
+  menu (the launcher assigns its key). Its optional actions are renamed and their bindings carried
+  over: `toggle_chase_ost` -> `chase_toggle`, `next_track` -> `chase_next_track`, `volume_up` ->
+  `chase_volume_up`, `volume_down` -> `chase_volume_down`, `reload_folder` ->
+  `chase_reload_folder`. Vicefy's `Alt+P` / `Alt+N` are unchanged.
+- New launcher settings page for both parts. It sends only the settings you change, so it never
+  undoes what you set in the game.
+- Fixed: Police Chase OST's on/off, shuffle, heat-tier and notification switches did nothing when
+  selected in its menu.
+
 ## v0.1.0
 
 - First release built from this repository (moved out of the VIper monorepo, where it was

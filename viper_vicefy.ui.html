@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Vicefy Settings</title>
+<style>
+  :root {
+    --surface: rgba(255, 255, 255, 0.04);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-hi: rgba(255, 255, 255, 0.18);
+    --text: #f4f6fb;
+    --text-dim: #9aa4bf;
+    --text-muted: #687391;
+    --pink: #ff3e8a;
+    --amber: #ff9a44;
+    --cyan: #22d3ee;
+    --green: #34d399;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: transparent;
+    color: var(--text);
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 2px;
+  }
+  .stack { display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 13px 14px;
+  }
+  .section-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--cyan);
+    margin-bottom: 10px;
+  }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .toggle-row + .toggle-row {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .toggle-copy strong { display: block; font-size: 13px; font-weight: 600; }
+  .toggle-copy span { font-size: 11.5px; color: var(--text-dim); }
+  .switch { position: relative; display: inline-flex; align-items: center; cursor: pointer; flex-shrink: 0; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .track {
+    width: 40px; height: 22px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--border-hi);
+    position: relative;
+    transition: background 0.18s ease;
+  }
+  .thumb {
+    position: absolute; top: 2px; left: 2px;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #fff;
+    transition: transform 0.18s ease;
+  }
+  .switch input:checked + .track {
+    background: linear-gradient(135deg, var(--pink), var(--amber));
+    border-color: transparent;
+  }
+  .switch input:checked + .track .thumb { transform: translateX(18px); }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field.full { grid-column: 1 / -1; }
+  .field-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .field label { font-size: 11px; font-weight: 500; color: var(--text-dim); }
+  .val-badge {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--cyan);
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  input[type="text"] {
+    width: 100%;
+    background: rgba(10, 12, 19, 0.85);
+    border: 1px solid var(--border-hi);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 7px 9px;
+    font-size: 12.5px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+  input[type="text"]:focus { border-color: var(--pink); }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--pink);
+    cursor: pointer;
+    height: 20px;
+  }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .hint {
+    font-size: 11px;
+    color: var(--text-muted);
+    line-height: 1.4;
+  }
+  .hint code {
+    color: var(--text-dim);
+    background: rgba(255, 255, 255, 0.06);
+    padding: 1px 4px;
+    border-radius: 4px;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  .preview {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: rgba(34, 211, 238, 0.08);
+    border: 1px solid rgba(34, 211, 238, 0.22);
+    font-size: 12px;
+  }
+  .preview code { color: var(--cyan); font-weight: 600; }
+  .pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .pill.on { background: rgba(52, 211, 153, 0.18); color: var(--green); }
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 2px;
+  }
+  .status { font-size: 12px; color: var(--text-muted); }
+  .status.ok { color: var(--green); }
+  .actions { display: flex; gap: 8px; }
+  button {
+    border: none;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--pink), var(--amber));
+    color: #fff;
+  }
+  .btn-ghost {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-hi);
+    color: var(--text-dim);
+  }
+  .btn-ghost:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+</style>
+</head>
+<body>
+  <div class="stack">
+    <div class="hint">Only the settings you change here are sent to the game. Everything else keeps what you set in the in-game Vicefy menu.</div>
+
+    <div class="card">
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Phone Player</strong>
+          <span>GTA VI radio stations, favorites and your own MP3/WAV files from <code>mods\viper-vicefy\music\</code></span>
+        </div>
+        <label class="switch">
+          <input id="phone_enabled" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Require Headphones / AirPods</strong>
+          <span>On foot, play only while wearing headphones (the car stereo always works)</span>
+        </div>
+        <label class="switch">
+          <input id="require_headphones" type="checkbox" />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Now Playing Banner</strong>
+          <span>Show the phone-style banner when the track or station changes</span>
+        </div>
+        <label class="switch">
+          <input id="now_playing_hud" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Auto-Pause in Cutscenes / Water</strong>
+          <span>Pause during cutscenes and while swimming</span>
+        </div>
+        <label class="switch">
+          <input id="auto_pause" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div class="grid" style="margin-top: 12px">
+        <div class="field full">
+          <div class="field-header">
+            <label for="phone_volume">Local Music Volume</label>
+            <span id="phoneVolumeVal" class="val-badge">75%</span>
+          </div>
+          <input id="phone_volume" type="range" min="0" max="100" step="5" value="75" />
+          <div class="hint">Keys: Play / Pause <code>Alt+P</code>, Next Track <code>Alt+N</code>. Change them in Key Bindings.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Chase Soundtrack</strong>
+          <span>Your own chase music while you have a wanted level, faded out when you escape (formerly Police Chase OST)</span>
+        </div>
+        <label class="switch">
+          <input id="chase_enabled" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div class="grid" style="margin-top: 12px">
+        <div class="field full">
+          <label for="chase_music_folder">Chase Music Folder (MP3 / WAV)</label>
+          <input id="chase_music_folder" type="text" class="mono" value="" placeholder="mods\viper-vicefy\chase" />
+          <div class="hint">
+            Empty: <code>mods\viper-vicefy\chase</code>, or <code>mods\viper-police-chase-ost\tracks</code> if you used Police Chase OST.
+            Relative paths start at the game folder. Optional subfolders: <code>low\</code> (1–2★), <code>mid\</code> (3★), <code>high\</code> (4+★).
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-header">
+            <label for="chase_volume">Chase Volume</label>
+            <span id="chaseVolumeVal" class="val-badge">80%</span>
+          </div>
+          <input id="chase_volume" type="range" min="0" max="100" step="5" value="80" />
+        </div>
+        <div class="field">
+          <div class="field-header">
+            <label for="chase_fade_out_ms">Fade-Out Duration</label>
+            <span id="fadeVal" class="val-badge">2.5s</span>
+          </div>
+          <input id="chase_fade_out_ms" type="range" min="0" max="10000" step="500" value="2500" />
+        </div>
+      </div>
+      <div class="toggle-row" style="margin-top: 12px">
+        <div class="toggle-copy">
+          <strong>Shuffle</strong>
+          <span>Random order without back-to-back repeats</span>
+        </div>
+        <label class="switch">
+          <input id="chase_shuffle" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Heat-Tier Subfolders</strong>
+          <span>Pick tracks from <code>low\</code>, <code>mid\</code> and <code>high\</code> by wanted stars</span>
+        </div>
+        <label class="switch">
+          <input id="chase_heat_tiers" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Track Notifications</strong>
+          <span>Show the track name when chase music starts</span>
+        </div>
+        <label class="switch">
+          <input id="chase_toasts" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span id="status" class="status">Saved to <code>mods/viper_vicefy.toml</code></span>
+      <div class="actions">
+        <button type="button" class="btn-ghost" id="resetBtn">Reset Defaults</button>
+        <button type="button" class="btn-primary" id="saveBtn">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  // [mod] keys and their defaults. Vicefy reads them when the game starts; a changed ui_rev tells
+  // it they come from this page and replace what was set in the game.
+  const DEFAULTS = {
+    phone_enabled: true,
+    require_headphones: false,
+    now_playing_hud: true,
+    auto_pause: true,
+    phone_volume: 75,
+    chase_enabled: true,
+    chase_music_folder: "",
+    chase_volume: 80,
+    chase_fade_out_ms: 2500,
+    chase_shuffle: true,
+    chase_heat_tiers: true,
+    chase_toasts: true
+  };
+  const FLAGS = ["phone_enabled", "require_headphones", "now_playing_hud", "auto_pause", "chase_enabled", "chase_shuffle", "chase_heat_tiers", "chase_toasts"];
+  const NUMBERS = { phone_volume: [0, 100], chase_volume: [0, 100], chase_fade_out_ms: [0, 15000] };
+  const DEFAULT_CHASE_FOLDER = "mods\\viper-vicefy\\chase";
+
+  const $ = (id) => document.getElementById(id);
+  let loaded = {};
+  let changed = new Set();
+
+  const asBool = (v, d) => (v === undefined ? d : v === true || String(v).toLowerCase() === "true" || String(v) === "1");
+  const clampNum = (v, [lo, hi], d) => {
+    const n = parseInt(v, 10);
+    return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
+  };
+
+  function read(key) {
+    if (FLAGS.includes(key)) return $(key).checked;
+    if (key in NUMBERS) return clampNum($(key).value, NUMBERS[key], DEFAULTS[key]);
+    return $(key).value.trim();
+  }
+
+  function updateBadges() {
+    $("phoneVolumeVal").textContent = `${read("phone_volume")}%`;
+    $("chaseVolumeVal").textContent = `${read("chase_volume")}%`;
+    $("fadeVal").textContent = (read("chase_fade_out_ms") / 1000).toFixed(1) + "s";
+  }
+
+  function applyState(parsed) {
+    loaded = parsed || {};
+    const mod = loaded.mod || {};
+    for (const key of Object.keys(DEFAULTS)) {
+      const v = mod[key];
+      if (FLAGS.includes(key)) $(key).checked = asBool(v, DEFAULTS[key]);
+      else if (key in NUMBERS) $(key).value = String(v === undefined ? DEFAULTS[key] : clampNum(v, NUMBERS[key], DEFAULTS[key]));
+      else $(key).value = v === undefined ? DEFAULTS[key] : String(v);
+    }
+    changed = new Set();
+    updateBadges();
+  }
+
+  for (const key of Object.keys(DEFAULTS)) {
+    const mark = () => { changed.add(key); updateBadges(); };
+    $(key).addEventListener("input", mark);
+    $(key).addEventListener("change", mark);
+  }
+
+  $("saveBtn").addEventListener("click", () => {
+    // Keep every key this page doesn't show (key bindings, other [mod] values).
+    const out = JSON.parse(JSON.stringify(loaded || {}));
+    out.mod = out.mod || {};
+    for (const key of changed) {
+      let v = read(key);
+      if (key === "chase_music_folder" && v === "") v = DEFAULT_CHASE_FOLDER;
+      out.mod[key] = v;
+    }
+    out.mod.ui_rev = String(Date.now());
+    window.viperMod.saveParsed(out);
+    loaded = out;
+    changed = new Set();
+    const st = $("status");
+    st.textContent = "Settings saved! They apply the next time the game starts.";
+    st.className = "status ok";
+    setTimeout(() => {
+      st.innerHTML = "Saved to <code>mods/viper_vicefy.toml</code>";
+      st.className = "status";
+    }, 2600);
+  });
+
+  $("resetBtn").addEventListener("click", () => {
+    const mod = Object.assign({}, DEFAULTS);
+    applyState({ ...loaded, mod: { ...(loaded.mod || {}), ...mod } });
+    for (const key of Object.keys(DEFAULTS)) changed.add(key);
+  });
+
+  updateBadges();
+  window.viperMod.onConfig((_raw, parsed) => applyState(parsed));
+</script>
+</body>
+</html>
