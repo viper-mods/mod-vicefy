@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.3.0
+
+- **Multi-Station Custom Radio Deck**: every subfolder inside `mods/viper-vicefy/stations/<Station Name>/`
+  (and legacy subfolders inside `mods/viper-vicefy/music/<Station Name>/`) automatically becomes a
+  custom radio station (up to 64 stations), recursively scanning **MP3, WAV, FLAC, OGG, and M4A**
+  audio files via a new lock-free Windows Media Foundation + `waveOut` PCM engine (with automatic
+  MCI fallback).
+- **Live Continuous Station Clocks ("Real-Time Radio")**: each custom station advances continuously
+  on a virtual broadcast clock so tuning back picks up mid-track just like live radio (toggleable
+  with **Live Radio Clock** in the menu and launcher settings).
+- **True Shuffle-Without-Repeats & Custom Station Hotkeys**: Fisher-Yates shuffled playlists per
+  station cycle through every track before repeating, with instant skip (`Num 8`) and bindable
+  `vicefy_next_station` / `vicefy_prev_station` actions.
+- **Clean Vanilla Car Radio Override**: tuning a custom station inside a vehicle mutes vanilla car
+  radio stations automatically (zero double music) and restores them immediately on switch, pause,
+  or unload.
+- **Spatial 3D Car Stereo & Door/Window Muffling**: stepping out of your vehicle with custom radio
+  running smoothly applies live 3D distance fade (`0–25 m`), equal-power stereo panning relative to
+  the camera, and real-time 1-pole low-pass cabin muffling that opens up as vehicle doors open
+  (with **3D Car Stereo & Muffling** and **Keep Car Radio On After Exit** toggles).
+- **Playlists & Live Stream URLs**: supports `.m3u`, `.m3u8`, `.pls`, and `stream.txt` direct
+  `http://` / `https://` internet radio or media-server streams inside any station folder, with
+  automatic reconnect backoff and graceful fallback when offline.
+- **Updated In-Game Menu & Launcher Settings UI**: new **Custom Radio Stations** menu page with
+  searchable station track browser and a dedicated Custom Radio & 3D Car Stereo section in
+  `viper_vicefy.ui.html`. Built on VIper `b871b44a`.
+
 ## v0.2.8
 
 - **Fixed: double presses in mod menus.** With several mods installed, one tap of an arrow key,

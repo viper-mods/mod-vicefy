@@ -1,7 +1,7 @@
 [package]
 name = "viper-vicefy"
-description = "Vicefy: GTA VI phone music player (radio stations, favorites, your own MP3/WAV files, Now Playing banner, optional headphones mode) with a chase soundtrack that plays your own music during police chases."
-version = "0.2.8"
+description = "Vicefy: GTA VI multi-station custom radio, 3D spatial car stereo, phone music player (radio stations, favorites, MP3/WAV/FLAC/OGG/M4A & live streams, Now Playing banner, optional headphones mode) and police chase soundtrack."
+version = "0.3.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false
@@ -13,8 +13,8 @@ name = "viper_vicefy"
 crate-type = ["cdylib"]
 
 [dependencies]
-viper = { git = "https://github.com/viper-community/viper", rev = "084941115bf3ecf094859086ca571f92e527bb08" }
-viper-rt = { git = "https://github.com/viper-community/viper", rev = "084941115bf3ecf094859086ca571f92e527bb08" }
+viper = { git = "https://github.com/viper-community/viper", rev = "b871b44ae27c0c0a2e2ed24bb65849f8659314b4" }
+viper-rt = { git = "https://github.com/viper-community/viper", rev = "b871b44ae27c0c0a2e2ed24bb65849f8659314b4" }
 
 [profile.release]
 panic = "abort"

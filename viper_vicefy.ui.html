@@ -117,7 +117,7 @@
   .hint {
     font-size: 11px;
     color: var(--text-muted);
-    line-height: 1.4;
+    line-height: 1.45;
   }
   .hint code {
     color: var(--text-dim);
@@ -126,28 +126,24 @@
     border-radius: 4px;
     font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
   }
-  .preview {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 9px 12px;
-    border-radius: 9px;
-    background: rgba(34, 211, 238, 0.08);
-    border: 1px solid rgba(34, 211, 238, 0.22);
-    font-size: 12px;
-  }
-  .preview code { color: var(--cyan); font-weight: 600; }
-  .pill {
-    font-size: 11px;
-    font-weight: 600;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.08);
+  .guide-box {
+    margin-top: 10px;
+    padding: 9px 11px;
+    border-radius: 8px;
+    background: rgba(34, 211, 238, 0.06);
+    border: 1px solid rgba(34, 211, 238, 0.18);
+    font-size: 11.5px;
     color: var(--text-dim);
-    white-space: nowrap;
+    line-height: 1.5;
   }
-  .pill.on { background: rgba(52, 211, 153, 0.18); color: var(--green); }
+  .guide-box strong { color: var(--cyan); font-weight: 600; }
+  .guide-box code {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.07);
+    padding: 1px 4px;
+    border-radius: 4px;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
   .footer {
     display: flex;
     align-items: center;
@@ -184,10 +180,68 @@
     <div class="hint">Only the settings you change here are sent to the game. Everything else keeps what you set in the in-game Vicefy menu.</div>
 
     <div class="card">
+      <div class="section-title">Custom Radio Stations &amp; 3D Car Stereo</div>
+      <div class="grid">
+        <div class="field full">
+          <label for="stations_folder">Custom Stations Folder</label>
+          <input id="stations_folder" type="text" class="mono" value="" placeholder="mods\viper-vicefy\stations" />
+          <div class="hint">
+            Each subfolder inside <code>mods\viper-vicefy\stations\&lt;Station Name&gt;\</code> (and legacy subfolders in <code>mods\viper-vicefy\music\</code>) becomes a custom station (up to 64).
+          </div>
+        </div>
+      </div>
+      <div class="toggle-row" style="margin-top: 12px">
+        <div class="toggle-copy">
+          <strong>Live Radio Clock</strong>
+          <span>Stations advance continuously in real time so tuning back picks up mid-track like live broadcast radio</span>
+        </div>
+        <label class="switch">
+          <input id="live_radio_clock" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Shuffle Station Tracks</strong>
+          <span>True shuffle-without-repeats plays every track in a station before repeating</span>
+        </div>
+        <label class="switch">
+          <input id="custom_shuffle" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>3D Car Stereo &amp; Muffling</strong>
+          <span>Walk-away distance fade (0–25 m), camera stereo panning, and closed-door low-pass muffling outside your car</span>
+        </div>
+        <label class="switch">
+          <input id="spatial_car_stereo" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Keep Car Radio On After Exit</strong>
+          <span>Leave your custom station broadcasting from the car when you step out (snaps back to crisp stereo when you put on headphones or re-enter)</span>
+        </div>
+        <label class="switch">
+          <input id="keep_car_radio_on_exit" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div class="guide-box">
+        <strong>Supported formats &amp; streams:</strong> drop <code>.mp3</code>, <code>.wav</code>, <code>.flac</code>, <code>.ogg</code>, <code>.m4a</code>, <code>.m3u</code>/<code>.m3u8</code>, <code>.pls</code>, or a <code>stream.txt</code> (one <code>http://</code>/<code>https://</code> or <code>Title | URL</code> per line) into any station subfolder.<br />
+        <strong>Keybinds:</strong> Play / Pause <code>Num 7</code>, Next Track <code>Num 8</code>, plus bindable <code>vicefy_next_station</code> &amp; <code>vicefy_prev_station</code> in Key Bindings.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Phone Player</div>
       <div class="toggle-row">
         <div class="toggle-copy">
           <strong>Phone Player</strong>
-          <span>GTA VI radio stations, favorites and your own MP3/WAV files from <code>mods\viper-vicefy\music\</code></span>
+          <span>Custom stations, GTA VI radio stations, favorites and local music in <code>mods\viper-vicefy\music\</code></span>
         </div>
         <label class="switch">
           <input id="phone_enabled" type="checkbox" checked />
@@ -227,7 +281,7 @@
       <div class="grid" style="margin-top: 12px">
         <div class="field full">
           <div class="field-header">
-            <label for="phone_volume">Local Music Volume</label>
+            <label for="phone_volume">Custom / Local Music Volume</label>
             <span id="phoneVolumeVal" class="val-badge">75%</span>
           </div>
           <input id="phone_volume" type="range" min="0" max="100" step="5" value="75" />
@@ -237,6 +291,7 @@
     </div>
 
     <div class="card">
+      <div class="section-title">Chase Soundtrack</div>
       <div class="toggle-row">
         <div class="toggle-copy">
           <strong>Chase Soundtrack</strong>
@@ -249,7 +304,7 @@
       </div>
       <div class="grid" style="margin-top: 12px">
         <div class="field full">
-          <label for="chase_music_folder">Chase Music Folder (MP3 / WAV)</label>
+          <label for="chase_music_folder">Chase Music Folder (MP3 / WAV / FLAC / OGG / M4A)</label>
           <input id="chase_music_folder" type="text" class="mono" value="" placeholder="mods\viper-vicefy\chase" />
           <div class="hint">
             Empty: <code>mods\viper-vicefy\chase</code>, or <code>mods\viper-police-chase-ost\tracks</code> if you used Police Chase OST.
@@ -313,9 +368,12 @@
   </div>
 
 <script>
-  // [mod] keys and their defaults. Vicefy reads them when the game starts; a changed ui_rev tells
-  // it they come from this page and replace what was set in the game.
   const DEFAULTS = {
+    stations_folder: "",
+    live_radio_clock: true,
+    custom_shuffle: true,
+    spatial_car_stereo: true,
+    keep_car_radio_on_exit: true,
     phone_enabled: true,
     require_headphones: false,
     now_playing_hud: true,
@@ -329,8 +387,13 @@
     chase_heat_tiers: true,
     chase_toasts: true
   };
-  const FLAGS = ["phone_enabled", "require_headphones", "now_playing_hud", "auto_pause", "chase_enabled", "chase_shuffle", "chase_heat_tiers", "chase_toasts"];
+  const FLAGS = [
+    "live_radio_clock", "custom_shuffle", "spatial_car_stereo", "keep_car_radio_on_exit",
+    "phone_enabled", "require_headphones", "now_playing_hud", "auto_pause",
+    "chase_enabled", "chase_shuffle", "chase_heat_tiers", "chase_toasts"
+  ];
   const NUMBERS = { phone_volume: [0, 100], chase_volume: [0, 100], chase_fade_out_ms: [0, 15000] };
+  const DEFAULT_STATIONS_FOLDER = "mods\\viper-vicefy\\stations";
   const DEFAULT_CHASE_FOLDER = "mods\\viper-vicefy\\chase";
 
   const $ = (id) => document.getElementById(id);
@@ -375,11 +438,11 @@
   }
 
   $("saveBtn").addEventListener("click", () => {
-    // Keep every key this page doesn't show (key bindings, other [mod] values).
     const out = JSON.parse(JSON.stringify(loaded || {}));
     out.mod = out.mod || {};
     for (const key of changed) {
       let v = read(key);
+      if (key === "stations_folder" && v === "") v = DEFAULT_STATIONS_FOLDER;
       if (key === "chase_music_folder" && v === "") v = DEFAULT_CHASE_FOLDER;
       out.mod[key] = v;
     }

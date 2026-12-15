@@ -1,6 +1,11 @@
-//! The phone player: GTA VI radio stations (browse, favorite, focus the radio wheel on one) and
-//! your own MP3/WAV files from `mods\viper-vicefy\music\`, with a Now Playing banner, auto-pause
-//! in cutscenes and water, and an optional "require headphones on foot" mode.
+//! The phone music player & multi-station custom radio deck:
+//! - GTA VI built-in radio stations (browse, favorite, focus the radio wheel, headphones on foot)
+//! - Custom Radio Stations (`mods\viper-vicefy\stations\<Station Name>\` and legacy subfolders in
+//!   `mods\viper-vicefy\music\`) supporting MP3, WAV, FLAC, OGG, M4A, `.m3u`/`.m3u8`/`.pls`
+//!   playlists, and `stream.txt` live HTTP/HTTPS streams
+//! - Live continuous broadcast clocks & true Fisher-Yates shuffle-without-repeats
+//! - Spatial 3D car stereo with walk-away distance fade (`0..25 m`), equal-power camera stereo
+//!   panning, and door/window low-pass muffling
 
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -12,6 +17,10 @@ use viper::Game;
 
 use crate::files::{self, Track};
 use crate::player;
+#[cfg(test)]
+use crate::spatial::SpatialDsp;
+use crate::spatial::VehicleRadioTracker;
+use crate::stations::{self, CustomStation};
 
 /// The local music folder, relative to the game folder.
 pub const LOCAL_MUSIC_REL: &str = "mods\\viper-vicefy\\music";
@@ -22,6 +31,8 @@ const SOUND_OK: u32 = 0x2290_93E8;
 const SOUND_NO: u32 = 0x9437_2832;
 
 pub const POLL_INTERVAL_MS: u64 = 450;
+/// Fast spatial DSP refresh interval (~16 Hz) for smooth panning & door muffling.
+pub const SPATIAL_INTERVAL_MS: u64 = 60;
 const HUD_BANNER_MS: u32 = 4200;
 /// How far above the water surface still counts as "in water" (m).
 const WATER_SURFACE_MARGIN_M: f32 = 0.35;
@@ -67,7 +78,14 @@ pub enum PlaybackGate {
 
 /// In a vehicle headphones are never required (car stereo); cutscenes and water pause playback
 /// when auto-pause is on.
-pub fn evaluate_playback_gate(require_headphones: bool, auto_pause_env: bool, in_vehicle: bool, wearing_headphones: bool, in_cutscene: bool, in_water: bool) -> PlaybackGate {
+pub fn evaluate_playback_gate(
+    require_headphones: bool,
+    auto_pause_env: bool,
+    in_vehicle: bool,
+    wearing_headphones: bool,
+    in_cutscene: bool,
+    in_water: bool,
+) -> PlaybackGate {
     if auto_pause_env && (in_cutscene || in_water) {
         PlaybackGate::BlockedEnvironment
     } else if require_headphones && !in_vehicle && !wearing_headphones {
@@ -101,7 +119,7 @@ pub fn transition_on_gate_change(current: PlaybackState, gate: PlaybackGate) -> 
     }
 }
 
-/// The radio stations, cycled with wrap-around (skipping `OFF`).
+/// The GTA VI built-in radio stations, cycled with wrap-around (skipping `OFF`).
 #[derive(Clone, Debug, Default)]
 pub struct StationCatalog {
     pub stations: Vec<StationEntry>,
@@ -139,7 +157,10 @@ impl StationCatalog {
         }
         let off = RadioStation::named("OFF").hash();
         let start = self.selected.map_or(0, |i| (i + 1) % len);
-        let idx = (0..len).map(|o| (start + o) % len).find(|&i| self.stations[i].hash != off || len == 1).unwrap_or(start);
+        let idx = (0..len)
+            .map(|o| (start + o) % len)
+            .find(|&i| self.stations[i].hash != off || len == 1)
+            .unwrap_or(start);
         self.selected = Some(idx);
         self.stations.get(idx)
     }
@@ -202,7 +223,13 @@ pub fn format_hud_banner(state: PlaybackState, title: &str, in_vehicle: bool, we
 
 /// The banner, knowing whether the source is the game radio (`radio`). On foot the game plays the
 /// radio only through headphones, so without them the banner says so instead of "Playing".
-pub fn format_hud_banner_for(state: PlaybackState, title: &str, in_vehicle: bool, wearing_headphones: bool, radio: bool) -> String {
+pub fn format_hud_banner_for(
+    state: PlaybackState,
+    title: &str,
+    in_vehicle: bool,
+    wearing_headphones: bool,
+    radio: bool,
+) -> String {
     if radio && state.is_playing() && !in_vehicle && !wearing_headphones {
         return format!("Vicefy | Radio: {title} — on foot the game plays the radio only through headphones");
     }
@@ -215,7 +242,9 @@ pub fn format_hud_banner_for(state: PlaybackState, title: &str, in_vehicle: bool
     };
     match state {
         PlaybackState::Playing => format!("Vicefy | Playing: {title} [{device}]"),
-        PlaybackState::Paused(PauseReason::NoHeadphones) => "Vicefy | Paused — Put on headphones/earbuds to listen!".to_string(),
+        PlaybackState::Paused(PauseReason::NoHeadphones) => {
+            "Vicefy | Paused — Put on headphones/earbuds to listen!".to_string()
+        }
         PlaybackState::Paused(PauseReason::Environment) => format!("Vicefy | Auto-Paused: {title}"),
         PlaybackState::Paused(PauseReason::Manual) | PlaybackState::Stopped => format!("Vicefy | Paused: {title}"),
     }
@@ -223,10 +252,25 @@ pub fn format_hud_banner_for(state: PlaybackState, title: &str, in_vehicle: bool
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceMode {
-    /// GTA VI radio stations.
+    /// GTA VI built-in radio stations.
     Radio,
-    /// Local `.mp3` / `.wav` files.
+    /// Multi-station custom radio deck (`mods\viper-vicefy\stations\<Name>\` & legacy subfolders).
+    CustomStation,
+    /// Flat local files directly inside `mods\viper-vicefy\music\`.
     Local,
+}
+
+impl SourceMode {
+    pub fn uses_external_audio(self) -> bool {
+        matches!(self, Self::CustomStation | Self::Local)
+    }
+}
+
+/// Saved resume cursor when the chase soundtrack temporarily takes over audio playback.
+#[derive(Clone, Copy, Debug)]
+enum ResumeTarget {
+    Local { idx: usize, ms: u64 },
+    Custom { station_idx: usize, track_idx: usize, ms: u64 },
 }
 
 pub struct Phone {
@@ -238,26 +282,44 @@ pub struct Phone {
     pub volume: u8,
     pub favorites: FavoriteList,
 
+    // v0.3.0 Custom Radio & 3D Car Stereo settings (saved by `prefs`).
+    pub stations_folder: String,
+    pub live_radio_clock: bool,
+    pub custom_shuffle: bool,
+    pub spatial_car_stereo: bool,
+    pub keep_car_radio_on_exit: bool,
+
     pub playback: PlaybackState,
     pub source: SourceMode,
     pub catalog: StationCatalog,
-    /// Stations locked by the station focus (unlocked again on pause and unload).
+    /// Stations locked by station focus or vanilla car radio mute (unlocked on pause/switch/unload).
     pub locked_by_us: Vec<u32>,
+    vanilla_muted_for_custom: bool,
+
+    // Multi-station custom radio state.
+    pub custom_stations: Vec<CustomStation>,
+    pub custom_station_idx: usize,
+    pub custom_track_idx: usize,
+    stations_dir: String,
+    rng: u64,
+
+    // Flat local library (`mods\viper-vicefy\music\`).
     pub local_tracks: Vec<Track>,
     pub local_idx: usize,
     local_dir: String,
-    /// The local track is open in the player (ours, not the chase soundtrack's).
-    mci_opened: bool,
-    /// The chase soundtrack has the player; local playback waits.
+
+    /// External audio backend is active for Phone (ours, not the chase soundtrack's).
+    audio_opened: bool,
+    /// The chase soundtrack has the player; phone custom/local playback waits.
     pub held: bool,
-    /// Where the local track was when the chase took over: `(track index, ms)`.
-    resume_at: Option<(usize, u64)>,
+    resume_at: Option<ResumeTarget>,
+
+    // Spatial 3D car stereo tracker.
+    pub spatial_tracker: VehicleRadioTracker,
 
     pub headphone_hashes: Vec<u32>,
     headphone_cursor: usize,
     equip_in_flight: bool,
-    /// The radio was started on foot without headphones: put the game's headphones on (the
-    /// game plays the radio on foot only through them). Handled by the app's poll.
     pub want_radio_headphones: bool,
 
     pub last_in_vehicle: bool,
@@ -289,16 +351,28 @@ impl Phone {
             auto_pause_env: true,
             volume: 75,
             favorites: FavoriteList::default(),
+            stations_folder: stations::DEFAULT_STATIONS_FOLDER.to_string(),
+            live_radio_clock: true,
+            custom_shuffle: true,
+            spatial_car_stereo: true,
+            keep_car_radio_on_exit: true,
             playback: PlaybackState::Stopped,
             source: SourceMode::Radio,
             catalog: StationCatalog::default(),
             locked_by_us: Vec::new(),
+            vanilla_muted_for_custom: false,
+            custom_stations: Vec::new(),
+            custom_station_idx: 0,
+            custom_track_idx: 0,
+            stations_dir: String::new(),
+            rng: 0x517C_C1B7_2722_0A95,
             local_tracks: Vec::new(),
             local_idx: 0,
             local_dir: String::new(),
-            mci_opened: false,
+            audio_opened: false,
             held: false,
             resume_at: None,
+            spatial_tracker: VehicleRadioTracker::default(),
             headphone_hashes: Vec::new(),
             headphone_cursor: 0,
             equip_in_flight: false,
@@ -314,6 +388,18 @@ impl Phone {
         files::short_display_path(&self.local_dir, files::resolve_game_dir().as_deref())
     }
 
+    pub fn stations_dir_display(&self) -> String {
+        files::short_display_path(&self.stations_dir, files::resolve_game_dir().as_deref())
+    }
+
+    pub fn current_custom_station(&self) -> Option<&CustomStation> {
+        self.custom_stations.get(self.custom_station_idx)
+    }
+
+    pub fn total_custom_tracks(&self) -> usize {
+        self.custom_stations.iter().map(|s| s.track_count()).sum()
+    }
+
     pub fn refresh_stations(&mut self, g: &Game<'_>, preferred: Option<u32>) {
         let preferred = self.catalog.current().map(|s| s.hash).or(preferred);
         let mut hashes: Vec<u32> = audio::radio_stations(g).into_iter().map(|s| s.hash()).collect();
@@ -323,7 +409,10 @@ impl Phone {
                 hashes.push(h);
             }
         }
-        let entries = hashes.into_iter().map(|hash| StationEntry { hash, name: resolve_station_name(g, hash) }).collect();
+        let entries = hashes
+            .into_iter()
+            .map(|hash| StationEntry { hash, name: resolve_station_name(g, hash) })
+            .collect();
         self.catalog.set_stations(entries, preferred);
     }
 
@@ -335,13 +424,62 @@ impl Phone {
             };
         }
         files::ensure_dir_all(&self.local_dir);
-        self.local_tracks = files::scan_audio_dir(&self.local_dir);
+        self.local_tracks = stations::collect_shallow_tracks(&self.local_dir);
         if self.local_idx >= self.local_tracks.len() {
             self.local_idx = 0;
         }
-        if !self.local_tracks.is_empty() && player::is_available() {
+        if !self.local_tracks.is_empty() && player::is_available() && self.source == SourceMode::Radio {
             self.source = SourceMode::Local;
         }
+    }
+
+    /// Scans `mods\viper-vicefy\stations\<Station Name>\` and legacy subfolders under `music\`.
+    pub fn rescan_custom_stations(&mut self, seed: u64, preferred_name: Option<&str>) -> usize {
+        self.rng ^= seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xA5A5_5A5A_F0F0_0F0F;
+        let _ = stations::xorshift64(&mut self.rng);
+
+        let game_dir = files::resolve_game_dir();
+        self.stations_dir = files::resolve_folder(
+            &self.stations_folder,
+            stations::DEFAULT_STATIONS_FOLDER,
+            game_dir.as_deref(),
+        );
+        if files::same_folder(&self.stations_folder, stations::DEFAULT_STATIONS_FOLDER) {
+            files::ensure_dir_all(&self.stations_dir);
+        }
+        if self.local_dir.is_empty() {
+            self.local_dir = match game_dir.as_deref() {
+                Some(gd) => files::join_path(gd, LOCAL_MUSIC_REL),
+                None => LOCAL_MUSIC_REL.to_string(),
+            };
+        }
+        files::ensure_dir_all(&self.local_dir);
+
+        let keep_name = preferred_name
+            .map(String::from)
+            .or_else(|| self.current_custom_station().map(|s| s.name.clone()));
+
+        self.custom_stations = stations::scan_custom_stations(&self.stations_dir, &self.local_dir, seed);
+        self.custom_station_idx = keep_name
+            .and_then(|n| self.custom_stations.iter().position(|s| s.name.eq_ignore_ascii_case(&n)))
+            .unwrap_or(0);
+        if let Some(st) = self.custom_stations.get(self.custom_station_idx) {
+            if self.custom_track_idx >= st.track_count() {
+                self.custom_track_idx = 0;
+            }
+        } else {
+            self.custom_track_idx = 0;
+        }
+
+        // Prefer custom stations on first launch if the user created subfolder stations.
+        let has_named_subfolder = self
+            .custom_stations
+            .iter()
+            .any(|s| !s.name.eq_ignore_ascii_case("My Music"));
+        if has_named_subfolder && player::is_available() && !self.playback.is_playing() {
+            self.source = SourceMode::CustomStation;
+        }
+        self.custom_stations.len()
     }
 
     fn is_wearing_headphones(&self, g: &Game<'_>) -> bool {
@@ -361,17 +499,53 @@ impl Phone {
         matches!(g.water_height(pos), Ok(Some(wh)) if wh.is_finite() && pos.z <= wh + WATER_SURFACE_MARGIN_M)
     }
 
+    /// Whether the car stereo is currently broadcasting outside an exited vehicle.
+    pub fn is_outside_car_stereo(&self) -> bool {
+        self.source.uses_external_audio()
+            && self.playback.is_playing()
+            && self.keep_car_radio_on_exit
+            && !self.last_in_vehicle
+            && !self.last_wearing_headphones
+            && self.spatial_tracker.last_dsp.is_some_and(|d| d.outside_vehicle)
+    }
+
     pub fn current_gate(&mut self, g: &Game<'_>) -> PlaybackGate {
         let in_vehicle = g.player().ok().is_some_and(|me| me.vehicle().ok().flatten().is_some());
         let wearing = self.is_wearing_headphones(g);
         self.last_in_vehicle = in_vehicle;
         self.last_wearing_headphones = wearing;
-        evaluate_playback_gate(self.require_headphones, self.auto_pause_env, in_vehicle, wearing, g.cutscene_active(), self.is_in_water(g))
+
+        // If custom/local radio is playing from a parked car we stepped out of, headphones are not
+        // required on foot — you hear the car's speakers in 3D as you walk away!
+        let car_stereo_active = in_vehicle
+            || (self.source.uses_external_audio()
+                && self.keep_car_radio_on_exit
+                && self.playback.is_playing()
+                && self.spatial_tracker.has_anchor());
+
+        evaluate_playback_gate(
+            self.require_headphones,
+            self.auto_pause_env,
+            car_stereo_active,
+            wearing,
+            g.cutscene_active(),
+            self.is_in_water(g),
+        )
     }
 
     pub fn active_title(&self, g: &Game<'_>) -> String {
         match self.source {
-            SourceMode::Local => self.local_tracks.get(self.local_idx).map_or_else(|| "No Local Tracks".to_string(), |t| t.title.clone()),
+            SourceMode::CustomStation => match self.custom_stations.get(self.custom_station_idx) {
+                Some(st) => match st.tracks.get(self.custom_track_idx) {
+                    Some(tr) => format!("{} — {}", st.name, tr.title),
+                    None => st.name.clone(),
+                },
+                None => "No Custom Stations".to_string(),
+            },
+            SourceMode::Local => self
+                .local_tracks
+                .get(self.local_idx)
+                .map_or_else(|| "No Local Tracks".to_string(), |t| t.title.clone()),
             SourceMode::Radio => match (self.catalog.current(), audio::player_radio_station(g)) {
                 (Some(st), _) => st.name.clone(),
                 (None, Some(live)) => resolve_station_name(g, live.hash()),
@@ -384,7 +558,28 @@ impl Phone {
         if !self.now_playing_hud {
             return;
         }
-        let msg = format_hud_banner_for(self.playback, &self.active_title(g), self.last_in_vehicle, self.last_wearing_headphones, self.source == SourceMode::Radio);
+        let msg = if self.is_outside_car_stereo() {
+            if let Some(dsp) = self.spatial_tracker.last_dsp {
+                let tag = if dsp.muffled { "3D Car Stereo • Muffled" } else { "3D Car Stereo" };
+                format!("Vicefy | Playing: {} [{tag} {:.0}m]", self.active_title(g), dsp.distance_m)
+            } else {
+                format_hud_banner_for(
+                    self.playback,
+                    &self.active_title(g),
+                    self.last_in_vehicle,
+                    self.last_wearing_headphones,
+                    false,
+                )
+            }
+        } else {
+            format_hud_banner_for(
+                self.playback,
+                &self.active_title(g),
+                self.last_in_vehicle,
+                self.last_wearing_headphones,
+                self.source == SourceMode::Radio,
+            )
+        };
         let _ = g.help_text(&msg, HUD_BANNER_MS);
         self.hud_active = true;
     }
@@ -400,6 +595,7 @@ impl Phone {
         for hash in core::mem::take(&mut self.locked_by_us) {
             RadioStation(hash).set_locked(g, false);
         }
+        self.vanilla_muted_for_custom = false;
     }
 
     /// Points the radio wheel at `target`: unlocks it and locks every other station except OFF.
@@ -413,82 +609,237 @@ impl Phone {
                 self.locked_by_us.push(st.hash);
             }
         }
+        self.vanilla_muted_for_custom = false;
     }
 
-    /// After the radio starts: on foot without headphones, ask for the game's headphones.
+    /// Mutes GTA VI's built-in car radio cleanly (leaving only `OFF` unlocked) while a custom
+    /// station or local track plays in a vehicle — preventing any double-music overlap.
+    fn mute_vanilla_radio(&mut self, g: &Game<'_>) {
+        if self.vanilla_muted_for_custom {
+            return;
+        }
+        if self.catalog.stations.is_empty() {
+            self.refresh_stations(g, None);
+        }
+        self.restore_locked_stations(g);
+        let off = RadioStation::named("OFF").hash();
+        for st in &self.catalog.stations {
+            if st.hash != off {
+                RadioStation(st.hash).set_locked(g, true);
+                self.locked_by_us.push(st.hash);
+            }
+        }
+        self.vanilla_muted_for_custom = true;
+    }
+
+    /// After the stock radio starts: on foot without headphones, ask for the game's headphones.
     fn request_radio_headphones(&mut self) {
-        if self.source == SourceMode::Radio && self.playback.is_playing() && !self.last_in_vehicle && !self.last_wearing_headphones && !self.headphone_hashes.is_empty() {
+        if self.source == SourceMode::Radio
+            && self.playback.is_playing()
+            && !self.last_in_vehicle
+            && !self.last_wearing_headphones
+            && !self.headphone_hashes.is_empty()
+        {
             self.want_radio_headphones = true;
         }
     }
 
-    /// Takes the pending headphone request (see [`Phone::want_radio_headphones`]).
     pub fn take_radio_headphones_request(&mut self) -> bool {
-        core::mem::take(&mut self.want_radio_headphones) && !self.last_in_vehicle && !self.last_wearing_headphones && !self.equip_in_flight
+        core::mem::take(&mut self.want_radio_headphones)
+            && !self.last_in_vehicle
+            && !self.last_wearing_headphones
+            && !self.equip_in_flight
     }
 
-    fn close_local(&mut self) {
-        if self.mci_opened {
+    fn close_audio(&mut self) {
+        if self.audio_opened {
+            self.save_active_custom_position();
             player::close();
-            self.mci_opened = false;
+            self.audio_opened = false;
         }
     }
 
-    /// Starts the current local track, at `from_ms` when it is the one that was interrupted.
-    fn open_local(&mut self) -> bool {
-        let Some(track) = self.local_tracks.get(self.local_idx) else {
+    fn save_active_custom_position(&mut self) {
+        if self.source == SourceMode::CustomStation {
+            if let Some(st) = self.custom_stations.get_mut(self.custom_station_idx) {
+                st.last_track_idx = self.custom_track_idx;
+                st.last_pos_ms = player::position_ms();
+            }
+        }
+    }
+
+    /// Starts the current flat local track (`SourceMode::Local`).
+    fn open_local(&mut self, g: &Game<'_>) -> bool {
+        let Some(track) = self.local_tracks.get(self.local_idx).cloned() else {
             return false;
         };
         let from = match self.resume_at.take() {
-            Some((idx, ms)) if idx == self.local_idx => ms,
+            Some(ResumeTarget::Local { idx, ms }) if idx == self.local_idx => ms,
             _ => 0,
         };
-        self.mci_opened = player::play(&track.path, self.volume, from).is_ok();
-        self.mci_opened
+        player::reset_spatial_dsp(self.volume);
+        let is_stream = track.is_url();
+        self.audio_opened = player::play_source(&track.path, self.volume, from, is_stream).is_ok();
+        if self.audio_opened {
+            if self.last_in_vehicle {
+                self.mute_vanilla_radio(g);
+            }
+            self.apply_spatial_now(g);
+        }
+        self.audio_opened
     }
 
-    /// The chase soundtrack takes the player: remember where the local track was and close it.
+    /// Starts the active custom station track at `from_ms`.
+    fn open_custom_track(&mut self, g: &Game<'_>, from_ms: u64) -> bool {
+        let Some(st) = self.custom_stations.get(self.custom_station_idx) else {
+            return false;
+        };
+        let Some(track) = st.tracks.get(self.custom_track_idx).cloned() else {
+            return false;
+        };
+        let is_stream = track.is_url();
+        let seek_ms = if is_stream { 0 } else { from_ms };
+        player::reset_spatial_dsp(self.volume);
+        self.audio_opened = player::play_source(&track.path, self.volume, seek_ms, is_stream).is_ok();
+        if self.audio_opened {
+            vlog!(
+                "vicefy: custom station [{}] -> \"{}\" (seek={}ms, stream={})",
+                st.name,
+                track.title,
+                seek_ms,
+                is_stream
+            );
+            if self.last_in_vehicle {
+                self.mute_vanilla_radio(g);
+            }
+            self.apply_spatial_now(g);
+        }
+        self.audio_opened
+    }
+
+    /// The chase soundtrack takes the player: remember where our track was and close it.
     pub fn hold_audio(&mut self) {
         if self.held {
             return;
         }
         self.held = true;
-        if self.mci_opened {
-            if let Some(ms) = player::position_ms() {
-                self.resume_at = Some((self.local_idx, ms));
-            }
-            self.close_local();
+        if self.audio_opened {
+            let ms = player::position_ms();
+            self.resume_at = match self.source {
+                SourceMode::Local => Some(ResumeTarget::Local { idx: self.local_idx, ms }),
+                SourceMode::CustomStation => Some(ResumeTarget::Custom {
+                    station_idx: self.custom_station_idx,
+                    track_idx: self.custom_track_idx,
+                    ms,
+                }),
+                SourceMode::Radio => None,
+            };
+            self.close_audio();
         }
     }
 
-    /// The chase is over: carry on with the local track where it stopped.
+    /// The chase is over: carry on with custom/local music where it stopped (or live clock).
     pub fn release_audio(&mut self, g: &Game<'_>) {
         if !self.held {
             return;
         }
         self.held = false;
-        if self.enabled && self.playback.is_playing() && self.source == SourceMode::Local && self.open_local() {
-            self.show_hud(g);
+        if !self.enabled || !self.playback.is_playing() {
+            return;
+        }
+        match self.source {
+            SourceMode::Local => {
+                if self.open_local(g) {
+                    self.show_hud(g);
+                }
+            }
+            SourceMode::CustomStation => {
+                let target = self.resume_at.take();
+                let (st_idx, tr_idx, from_ms) = if self.live_radio_clock {
+                    let now = g.now_ms();
+                    let shuffle = self.custom_shuffle;
+                    if let Some(st) = self.custom_stations.get_mut(self.custom_station_idx) {
+                        if let Some((idx, pos)) = st.tune_position(now, true, shuffle) {
+                            (self.custom_station_idx, idx, pos)
+                        } else {
+                            return;
+                        }
+                    } else {
+                        return;
+                    }
+                } else if let Some(ResumeTarget::Custom { station_idx, track_idx, ms }) = target {
+                    (station_idx, track_idx, ms)
+                } else {
+                    (self.custom_station_idx, self.custom_track_idx, 0)
+                };
+                if st_idx < self.custom_stations.len() {
+                    self.custom_station_idx = st_idx;
+                    self.custom_track_idx = tr_idx;
+                    if self.open_custom_track(g, from_ms) {
+                        self.show_hud(g);
+                    }
+                }
+            }
+            SourceMode::Radio => {}
         }
     }
 
     fn apply_playback_start(&mut self, g: &Game<'_>) {
         match self.source {
+            SourceMode::CustomStation if self.custom_stations.is_empty() => {
+                self.source = if !self.local_tracks.is_empty() {
+                    SourceMode::Local
+                } else {
+                    SourceMode::Radio
+                };
+                self.apply_playback_start(g);
+            }
+            SourceMode::CustomStation => {
+                if self.held {
+                    return;
+                }
+                if self.audio_opened && !self.live_radio_clock {
+                    player::resume();
+                    if self.last_in_vehicle {
+                        self.mute_vanilla_radio(g);
+                    }
+                    self.apply_spatial_now(g);
+                } else {
+                    let now = g.now_ms();
+                    let live = self.live_radio_clock;
+                    let shuffle = self.custom_shuffle;
+                    if let Some(st) = self.custom_stations.get_mut(self.custom_station_idx) {
+                        if let Some((idx, pos)) = st.tune_position(now, live, shuffle) {
+                            self.custom_track_idx = idx;
+                            self.open_custom_track(g, pos);
+                        }
+                    }
+                }
+            }
             SourceMode::Local if self.local_tracks.is_empty() => {
-                self.source = SourceMode::Radio;
+                self.source = if !self.custom_stations.is_empty() {
+                    SourceMode::CustomStation
+                } else {
+                    SourceMode::Radio
+                };
                 self.apply_playback_start(g);
             }
             SourceMode::Local => {
                 if self.held {
                     return;
                 }
-                if self.mci_opened && player::resume().is_ok() {
-                    let _ = player::set_volume(self.volume);
+                if self.audio_opened {
+                    player::resume();
+                    if self.last_in_vehicle {
+                        self.mute_vanilla_radio(g);
+                    }
+                    self.apply_spatial_now(g);
                 } else {
-                    self.open_local();
+                    self.open_local(g);
                 }
             }
             SourceMode::Radio => {
+                self.close_audio();
                 if self.catalog.stations.is_empty() {
                     self.refresh_stations(g, None);
                 }
@@ -501,14 +852,15 @@ impl Phone {
     }
 
     fn apply_playback_pause(&mut self, g: &Game<'_>) {
-        if self.mci_opened {
-            let _ = player::pause();
+        if self.audio_opened {
+            self.save_active_custom_position();
+            player::pause();
         }
         self.restore_locked_stations(g);
     }
 
     fn after_chase_note(&self, g: &Game<'_>) {
-        if self.held && self.source == SourceMode::Local && self.playback.is_playing() {
+        if self.held && self.source.uses_external_audio() && self.playback.is_playing() {
             let _ = g.notify("Vicefy: your music carries on after the chase");
         }
     }
@@ -546,12 +898,35 @@ impl Phone {
         self.show_hud(g);
     }
 
+    /// Skips to the next track (Custom Station / Local) or next GTA VI radio station (`Num 8`).
     pub fn next_track(&mut self, g: &Game<'_>) {
         let gate = self.current_gate(g);
         if self.gate_refused(g, gate) {
             self.playback = transition_on_gate_change(self.playback, gate);
             self.show_hud(g);
             return;
+        }
+        if self.source == SourceMode::CustomStation && !self.custom_stations.is_empty() {
+            let shuffle = self.custom_shuffle;
+            let mut rng = self.rng;
+            let next_idx = self
+                .custom_stations
+                .get_mut(self.custom_station_idx)
+                .and_then(|st| st.next_track(&mut rng, shuffle));
+            self.rng = rng;
+            if let Some(idx) = next_idx {
+                self.custom_track_idx = idx;
+                self.resume_at = None;
+                self.playback = PlaybackState::Playing;
+                if self.held {
+                    self.after_chase_note(g);
+                } else {
+                    self.open_custom_track(g, 0);
+                }
+                beep(g, true);
+                self.show_hud(g);
+                return;
+            }
         }
         if self.source == SourceMode::Local && !self.local_tracks.is_empty() {
             self.local_idx = (self.local_idx + 1) % self.local_tracks.len();
@@ -560,7 +935,7 @@ impl Phone {
             if self.held {
                 self.after_chase_note(g);
             } else {
-                self.open_local();
+                self.open_local(g);
             }
             beep(g, true);
             self.show_hud(g);
@@ -582,12 +957,81 @@ impl Phone {
         }
     }
 
+    /// Tunes to a custom station by index (optionally starting on a specific track index).
+    pub fn play_custom_station(&mut self, g: &Game<'_>, station_idx: usize, track_override: Option<usize>) {
+        let gate = self.current_gate(g);
+        if self.gate_refused(g, gate) || station_idx >= self.custom_stations.len() {
+            return;
+        }
+        self.save_active_custom_position();
+        self.source = SourceMode::CustomStation;
+        self.custom_station_idx = station_idx;
+        self.resume_at = None;
+
+        let now = g.now_ms();
+        let live = self.live_radio_clock;
+        let shuffle = self.custom_shuffle;
+        let Some((track_idx, from_ms)) = (match track_override {
+            Some(ti) => self.custom_stations[station_idx]
+                .select_track(ti, shuffle)
+                .map(|i| (i, 0u64)),
+            None => self.custom_stations[station_idx].tune_position(now, live, shuffle),
+        }) else {
+            beep(g, false);
+            return;
+        };
+
+        self.custom_track_idx = track_idx;
+        self.playback = PlaybackState::Playing;
+        if self.held {
+            beep(g, true);
+            self.after_chase_note(g);
+        } else if self.open_custom_track(g, from_ms) {
+            beep(g, true);
+            self.show_hud(g);
+        } else {
+            beep(g, false);
+            let _ = g.notify("Vicefy: Could not start custom station playback");
+        }
+    }
+
+    /// Switches to the next custom station (`vicefy_next_station`).
+    pub fn next_custom_station(&mut self, g: &Game<'_>) {
+        if self.custom_stations.is_empty() {
+            beep(g, false);
+            let _ = g.notify(&format!("Vicefy: No custom stations in {}", self.stations_dir_display()));
+            return;
+        }
+        let next = if self.source == SourceMode::CustomStation {
+            (self.custom_station_idx + 1) % self.custom_stations.len()
+        } else {
+            self.custom_station_idx % self.custom_stations.len()
+        };
+        self.play_custom_station(g, next, None);
+    }
+
+    /// Switches to the previous custom station (`vicefy_prev_station`).
+    pub fn prev_custom_station(&mut self, g: &Game<'_>) {
+        if self.custom_stations.is_empty() {
+            beep(g, false);
+            let _ = g.notify(&format!("Vicefy: No custom stations in {}", self.stations_dir_display()));
+            return;
+        }
+        let len = self.custom_stations.len();
+        let prev = if self.source == SourceMode::CustomStation {
+            if self.custom_station_idx == 0 { len - 1 } else { self.custom_station_idx - 1 }
+        } else {
+            self.custom_station_idx % len
+        };
+        self.play_custom_station(g, prev, None);
+    }
+
     pub fn play_station(&mut self, g: &Game<'_>, hash: u32) {
         let gate = self.current_gate(g);
         if self.gate_refused(g, gate) {
             return;
         }
-        self.close_local();
+        self.close_audio();
         self.resume_at = None;
         self.source = SourceMode::Radio;
         if self.catalog.select_by_hash(hash).is_some() {
@@ -612,7 +1056,7 @@ impl Phone {
         if self.held {
             beep(g, true);
             self.after_chase_note(g);
-        } else if self.open_local() {
+        } else if self.open_local(g) {
             beep(g, true);
             self.show_hud(g);
         } else {
@@ -621,14 +1065,53 @@ impl Phone {
         }
     }
 
-    /// Cycles the local playback volume.
+    /// Cycles the custom/local playback volume.
     pub fn cycle_volume(&mut self) -> u8 {
         let next = VOLUME_STEPS.iter().copied().find(|&v| v > self.volume).unwrap_or(VOLUME_STEPS[0]);
         self.volume = next;
-        if self.mci_opened {
+        if self.audio_opened && !self.is_outside_car_stereo() {
             let _ = player::set_volume(next);
         }
         next
+    }
+
+    #[cfg(not(test))]
+    fn apply_spatial_now(&mut self, g: &Game<'_>) {
+        if !self.source.uses_external_audio() || !self.audio_opened || self.held || !self.playback.is_playing() {
+            return;
+        }
+        let in_veh = g.player().ok().is_some_and(|me| me.vehicle().ok().flatten().is_some());
+        self.last_in_vehicle = in_veh;
+        let (dsp, still_present) = self.spatial_tracker.sample(
+            g,
+            self.volume,
+            in_veh,
+            self.last_wearing_headphones,
+            self.spatial_car_stereo,
+            self.keep_car_radio_on_exit,
+        );
+        player::set_spatial_dsp(dsp);
+        // If we were anchored to an exited car and it despawned, pause cleanly.
+        if !in_veh && !self.last_wearing_headphones && self.keep_car_radio_on_exit && !still_present {
+            if self.require_headphones {
+                self.playback = PlaybackState::Paused(PauseReason::NoHeadphones);
+                self.apply_playback_pause(g);
+                self.show_hud(g);
+            }
+        }
+    }
+
+    #[cfg(test)]
+    fn apply_spatial_now(&mut self, _g: &Game<'_>) {
+        player::set_spatial_dsp(SpatialDsp::full_range(self.volume));
+    }
+
+    /// Fast ~16 Hz spatial tick for silky-smooth camera stereo pan, distance fade & door muffling.
+    pub fn tick_spatial(&mut self, g: &Game<'_>) {
+        if !self.enabled || !self.source.uses_external_audio() || !self.playback.is_playing() || !self.audio_opened || self.held {
+            return;
+        }
+        self.apply_spatial_now(g);
     }
 
     pub fn tick(&mut self, g: &Game<'_>) {
@@ -648,15 +1131,55 @@ impl Phone {
             self.show_hud(g);
         }
 
-        // The local track ended: next one.
-        if self.source == SourceMode::Local && self.playback.is_playing() && self.mci_opened && !self.local_tracks.is_empty() && !player::is_playing() {
-            self.local_idx = (self.local_idx + 1) % self.local_tracks.len();
-            if self.open_local() {
-                self.show_hud(g);
+        // Sync vanilla car radio muting when stepping into or out of a vehicle while custom audio plays.
+        if self.source.uses_external_audio() && self.playback.is_playing() && !self.held {
+            if self.last_in_vehicle && !self.vanilla_muted_for_custom {
+                self.mute_vanilla_radio(g);
+            } else if !self.last_in_vehicle && self.vanilla_muted_for_custom {
+                self.restore_locked_stations(g);
+            }
+            self.apply_spatial_now(g);
+        }
+
+        // Learn real track duration from Media Foundation for exact live-clock broadcast timing.
+        if self.source == SourceMode::CustomStation && self.audio_opened && self.playback.is_playing() {
+            let dur = player::duration_ms();
+            if dur > 0 {
+                if let Some(st) = self.custom_stations.get_mut(self.custom_station_idx) {
+                    st.record_duration(self.custom_track_idx, dur);
+                }
             }
         }
 
-        // Follow the car radio, so the banner shows what the player tuned to.
+        // Advance automatically when a custom station track or local track ends naturally.
+        if self.playback.is_playing() && self.audio_opened && !self.held && player::consume_track_ended() {
+            match self.source {
+                SourceMode::CustomStation if !self.custom_stations.is_empty() => {
+                    let shuffle = self.custom_shuffle;
+                    let mut rng = self.rng;
+                    let next_idx = self
+                        .custom_stations
+                        .get_mut(self.custom_station_idx)
+                        .and_then(|st| st.next_track(&mut rng, shuffle));
+                    self.rng = rng;
+                    if let Some(idx) = next_idx {
+                        self.custom_track_idx = idx;
+                        if self.open_custom_track(g, 0) {
+                            self.show_hud(g);
+                        }
+                    }
+                }
+                SourceMode::Local if !self.local_tracks.is_empty() => {
+                    self.local_idx = (self.local_idx + 1) % self.local_tracks.len();
+                    if self.open_local(g) {
+                        self.show_hud(g);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        // Follow the built-in car radio when in stock Radio mode.
         if !self.last_in_vehicle {
             self.last_live_station = 0;
             return;
@@ -677,16 +1200,17 @@ impl Phone {
 
     /// Stops everything the phone player does (turned off, or unload).
     pub fn shutdown(&mut self, g: &Game<'_>) {
-        self.close_local();
+        self.close_audio();
         self.resume_at = None;
         self.restore_locked_stations(g);
         self.clear_hud(g);
+        #[cfg(not(test))]
+        self.spatial_tracker.clear_anchor();
         self.playback = PlaybackState::Stopped;
     }
 
     /// Takes worn headphones off, or prepares an outfit with the next headphone item from the
-    /// catalog. The caller applies a returned outfit (without holding the state borrowed: the
-    /// game may report back at once) and passes the result to [`Phone::headphones_applied`].
+    /// catalog.
     pub fn prepare_headphones(&mut self, g: &Game<'_>) -> viper::Result<Option<Outfit>> {
         let me = g.player()?;
         if self.headphone_hashes.is_empty() {
@@ -700,7 +1224,12 @@ impl Phone {
             return Ok(None);
         }
         let outfit = Outfit::of(g, &me)?;
-        let worn: Vec<u32> = outfit.items(g).iter().map(|it| it.hash).filter(|h| self.headphone_hashes.binary_search(h).is_ok()).collect();
+        let worn: Vec<u32> = outfit
+            .items(g)
+            .iter()
+            .map(|it| it.hash)
+            .filter(|h| self.headphone_hashes.binary_search(h).is_ok())
+            .collect();
         if !worn.is_empty() {
             outfit.release(g);
             for h in worn {
@@ -712,8 +1241,9 @@ impl Phone {
             return Ok(None);
         }
         let total = self.headphone_hashes.len();
-        // Most headphone items fit only some bodies: try them all.
-        let added = (0..total).map(|a| (self.headphone_cursor + a) % total).find(|&i| outfit.add(g, Item { hash: self.headphone_hashes[i], variant: 0 }).is_ok());
+        let added = (0..total)
+            .map(|a| (self.headphone_cursor + a) % total)
+            .find(|&i| outfit.add(g, Item { hash: self.headphone_hashes[i], variant: 0 }).is_ok());
         let Some(i) = added else {
             outfit.release(g);
             viper::log!("vicefy: none of the {total} headphone items fits this character model");
@@ -727,7 +1257,6 @@ impl Phone {
         Ok(Some(outfit))
     }
 
-    /// The game applied (or refused) the headphones from [`Phone::toggle_headphones`].
     pub fn headphones_applied(&mut self, g: &Game<'_>, ok: bool) {
         self.equip_in_flight = false;
         viper::log!("vicefy: headphones {}", if ok { "on" } else { "could not be put on" });
@@ -823,13 +1352,26 @@ mod tests {
 
     #[test]
     fn hud_banner() {
-        assert_eq!(format_hud_banner(PlaybackState::Playing, "Vice City FM", false, true), "Vicefy | Playing: Vice City FM [Headphones]");
-        assert_eq!(format_hud_banner(PlaybackState::Playing, "Vice City FM", true, false), "Vicefy | Playing: Vice City FM [Car Stereo]");
-        assert!(format_hud_banner(PlaybackState::Paused(PauseReason::NoHeadphones), "x", false, false).contains("headphones/earbuds"));
-        // The radio on foot without headphones is silent in the game: never "Playing" then.
-        assert!(format_hud_banner_for(PlaybackState::Playing, "Vice City FM", false, false, true).contains("only through headphones"));
-        assert_eq!(format_hud_banner_for(PlaybackState::Playing, "Vice City FM", false, true, true), "Vicefy | Playing: Vice City FM [Headphones]");
-        assert_eq!(format_hud_banner_for(PlaybackState::Playing, "Vice City FM", true, false, true), "Vicefy | Playing: Vice City FM [Car Stereo]");
+        assert_eq!(
+            format_hud_banner(PlaybackState::Playing, "Vice City FM", false, true),
+            "Vicefy | Playing: Vice City FM [Headphones]"
+        );
+        assert_eq!(
+            format_hud_banner(PlaybackState::Playing, "Vice City FM", true, false),
+            "Vicefy | Playing: Vice City FM [Car Stereo]"
+        );
+        assert!(format_hud_banner(PlaybackState::Paused(PauseReason::NoHeadphones), "x", false, false)
+            .contains("headphones/earbuds"));
+        assert!(format_hud_banner_for(PlaybackState::Playing, "Vice City FM", false, false, true)
+            .contains("only through headphones"));
+        assert_eq!(
+            format_hud_banner_for(PlaybackState::Playing, "Vice City FM", false, true, true),
+            "Vicefy | Playing: Vice City FM [Headphones]"
+        );
+        assert_eq!(
+            format_hud_banner_for(PlaybackState::Playing, "Vice City FM", true, false, true),
+            "Vicefy | Playing: Vice City FM [Car Stereo]"
+        );
     }
 
     #[test]

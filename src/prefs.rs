@@ -30,6 +30,12 @@ const S_AUTO_PAUSE: &str = "vicefy.auto_pause_env";
 const S_VOLUME: &str = "vicefy.volume";
 const S_STATION: &str = "vicefy.selected_station";
 const S_FAVORITES: &str = "vicefy.favorites";
+const S_STATIONS_FOLDER: &str = "vicefy.stations_folder";
+const S_LIVE_CLOCK: &str = "vicefy.live_radio_clock";
+const S_CUSTOM_SHUFFLE: &str = "vicefy.custom_shuffle";
+const S_SPATIAL_CAR: &str = "vicefy.spatial_car_stereo";
+const S_KEEP_CAR_RADIO: &str = "vicefy.keep_car_radio_on_exit";
+const S_CUSTOM_STATION: &str = "vicefy.active_custom_station";
 const S_UI_REV: &str = "vicefy.ui_rev";
 const S_MIGRATED: &str = "vicefy.migrated_police_chase_ost";
 const S_CHASE_ENABLED: &str = "chase.enabled";
@@ -47,6 +53,11 @@ const MOD_KEYS: &[(&str, &str)] = &[
     ("now_playing_hud", S_HUD),
     ("auto_pause", S_AUTO_PAUSE),
     ("phone_volume", S_VOLUME),
+    ("stations_folder", S_STATIONS_FOLDER),
+    ("live_radio_clock", S_LIVE_CLOCK),
+    ("custom_shuffle", S_CUSTOM_SHUFFLE),
+    ("spatial_car_stereo", S_SPATIAL_CAR),
+    ("keep_car_radio_on_exit", S_KEEP_CAR_RADIO),
     ("chase_enabled", S_CHASE_ENABLED),
     ("chase_music_folder", S_CHASE_FOLDER),
     ("chase_volume", S_CHASE_VOLUME),
@@ -151,6 +162,21 @@ pub fn load(g: &Game<'_>, phone: &mut Phone, chase: &mut Chase) {
     if let Some(raw) = s.get(S_FAVORITES) {
         phone.favorites = FavoriteList::parse(&raw);
     }
+    if let Some(v) = s.get(S_STATIONS_FOLDER).filter(|v| !v.trim().is_empty()) {
+        phone.stations_folder = v.trim().to_string();
+    }
+    if let Some(v) = flag(S_LIVE_CLOCK) {
+        phone.live_radio_clock = v;
+    }
+    if let Some(v) = flag(S_CUSTOM_SHUFFLE) {
+        phone.custom_shuffle = v;
+    }
+    if let Some(v) = flag(S_SPATIAL_CAR) {
+        phone.spatial_car_stereo = v;
+    }
+    if let Some(v) = flag(S_KEEP_CAR_RADIO) {
+        phone.keep_car_radio_on_exit = v;
+    }
     if let Some(v) = flag(S_CHASE_ENABLED) {
         chase.enabled = v;
     }
@@ -174,9 +200,14 @@ pub fn load(g: &Game<'_>, phone: &mut Phone, chase: &mut Chase) {
     }
 }
 
-/// The station Vicefy last tuned to.
+/// The GTA VI radio station Vicefy last tuned to.
 pub fn saved_station(g: &Game<'_>) -> Option<u32> {
     g.store().get_i64(S_STATION).filter(|&h| h > 0 && h <= u32::MAX as i64).map(|h| h as u32)
+}
+
+/// The custom station name Vicefy last tuned to.
+pub fn saved_custom_station(g: &Game<'_>) -> Option<String> {
+    g.store().get(S_CUSTOM_STATION).map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
 }
 
 fn yes_no(b: bool) -> &'static str {
@@ -195,6 +226,14 @@ pub fn save_phone(g: &Game<'_>, p: &Phone) {
     let _ = s.set(S_AUTO_PAUSE, yes_no(p.auto_pause_env));
     let _ = s.set(S_VOLUME, p.volume);
     let _ = s.set(S_FAVORITES, p.favorites.serialize());
+    let _ = s.set(S_STATIONS_FOLDER, &p.stations_folder);
+    let _ = s.set(S_LIVE_CLOCK, yes_no(p.live_radio_clock));
+    let _ = s.set(S_CUSTOM_SHUFFLE, yes_no(p.custom_shuffle));
+    let _ = s.set(S_SPATIAL_CAR, yes_no(p.spatial_car_stereo));
+    let _ = s.set(S_KEEP_CAR_RADIO, yes_no(p.keep_car_radio_on_exit));
+    if let Some(st) = p.current_custom_station() {
+        let _ = s.set(S_CUSTOM_STATION, &st.name);
+    }
     if let Some(st) = p.catalog.current() {
         let _ = s.set(S_STATION, st.hash);
     }

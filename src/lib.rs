@@ -1,17 +1,21 @@
-//! Vicefy (`viper_vicefy`): a phone music player for GTA VI, plus a chase soundtrack.
+//! Vicefy (`viper_vicefy`): multi-station custom radio, 3D spatial car stereo, phone music player,
+//! and police chase soundtrack for GTA VI.
 //!
-//! - **Phone Player**: GTA VI radio stations (browse, favorite, focus the radio wheel on one) and
-//!   your own MP3/WAV files from `mods\viper-vicefy\music\`, with a Now Playing banner, auto-pause
-//!   in cutscenes and water, and an optional "require headphones on foot" mode.
-//!   Keys: Play / Pause `Numpad7`, Next Track `Numpad8` (rebindable).
-//! - **Chase Soundtrack** (formerly the Police Chase OST mod): your own MP3/WAV chase music plays
-//!   while you have a wanted level, picked by wanted stars from optional `low\`, `mid\`, `high\`
-//!   subfolders, and fades out when you escape.
-//!
-//! Both play through one audio player (`player`). The chase has priority: phone music pauses for
-//! the chase and carries on where it stopped. Each part has its own on/off switch in the menu.
+//! - **Custom Radio Stations**: every subfolder under `mods\viper-vicefy\stations\<Station Name>\`
+//!   (and legacy subfolders under `mods\viper-vicefy\music\`) becomes a custom radio station
+//!   (up to 64 stations), recursively scanning MP3, WAV, FLAC, OGG, M4A, `.m3u`/`.m3u8`/`.pls`
+//!   playlists, and `stream.txt` live HTTP/HTTPS streams, with live continuous broadcast clocks,
+//!   true shuffle-without-repeats, and automatic vanilla car radio muting.
+//! - **Spatial 3D Car Stereo**: walk-away distance rolloff (`0–25 m`), equal-power stereo panning
+//!   relative to the live camera, and real-time door/window low-pass muffling when stepping out of
+//!   your vehicle with custom radio running.
+//! - **Phone Player**: GTA VI radio stations (browse, favorite, focus the radio wheel, automatic
+//!   headphones on foot) and flat local library, with Now Playing banner & auto-pause in cutscenes/water.
+//! - **Chase Soundtrack**: wanted-level chase music with optional `low\`, `mid\`, `high\` heat-tier
+//!   subfolders and smooth fade-out on escape.
 
 #![cfg_attr(not(test), no_std)]
+#![cfg_attr(test, allow(dead_code))]
 
 extern crate alloc;
 
@@ -32,6 +36,8 @@ mod menu;
 mod phone;
 mod player;
 mod prefs;
+mod spatial;
+mod stations;
 mod wardrobe;
 
 use alloc::format;
@@ -64,7 +70,10 @@ impl App {
         Self {
             phone: Phone::new(),
             chase: Chase::new(),
-            keys: (hotkeys::pretty_key(prefs::DEFAULT_PLAY_PAUSE), hotkeys::pretty_key(prefs::DEFAULT_NEXT_TRACK)),
+            keys: (
+                hotkeys::pretty_key(prefs::DEFAULT_PLAY_PAUSE),
+                hotkeys::pretty_key(prefs::DEFAULT_NEXT_TRACK),
+            ),
         }
     }
 
@@ -101,7 +110,7 @@ impl App {
     }
 
     /// Next Track: the next chase track while chase music plays (not while it fades out),
-    /// otherwise the phone's next.
+    /// otherwise the phone/custom station's next.
     fn next(&mut self, g: &Game<'_>) {
         if matches!(self.chase.phase, chase::Phase::Playing { .. }) {
             return self.chase_skip(g);
@@ -110,6 +119,22 @@ impl App {
             return Self::phone_off_note(g);
         }
         self.phone.next_track(g);
+        prefs::save_phone(g, &self.phone);
+    }
+
+    fn next_custom_station(&mut self, g: &Game<'_>) {
+        if !self.phone.enabled {
+            return Self::phone_off_note(g);
+        }
+        self.phone.next_custom_station(g);
+        prefs::save_phone(g, &self.phone);
+    }
+
+    fn prev_custom_station(&mut self, g: &Game<'_>) {
+        if !self.phone.enabled {
+            return Self::phone_off_note(g);
+        }
+        self.phone.prev_custom_station(g);
         prefs::save_phone(g, &self.phone);
     }
 
@@ -192,8 +217,9 @@ pub(crate) fn toggle_headphones(shared: &Rc<RefCell<App>>, g: &Game<'_>) -> vipe
 }
 
 fn register(m: &mut Mod) {
-    m.author("VIper Community")
-        .description("Phone music player (GTA VI radio stations, favorites, your own MP3/WAV files) and a chase soundtrack that plays your own music during police chases.");
+    m.author("VIper Community").description(
+        "Multi-station custom radio with 3D spatial car stereo, phone music player (GTA VI stations, favorites, MP3/WAV/FLAC/OGG/M4A & live streams) and police chase soundtrack.",
+    );
 
     let config = prefs::ModConfig::read(m);
     let app = Rc::new(RefCell::new(App::new()));
@@ -201,13 +227,13 @@ fn register(m: &mut Mod) {
     // One menu; the launcher assigns it a free F5-F12 key.
     m.mod_menu(menu::VicefyMenu::new(app.clone()));
 
-    // The one-time move off the old Alt+P / Alt+N defaults runs before the keys are bound, so a
-    // moved key works from this start on.
     let keys = hotkeys::load_and_migrate();
     {
         let label = |a: &str, d: &str| hotkeys::key_label(hotkeys::key_now(m, keys.as_ref(), a), d);
-        app.borrow_mut().keys =
-            (label(prefs::KEY_PLAY_PAUSE, prefs::DEFAULT_PLAY_PAUSE), label(prefs::KEY_NEXT_TRACK, prefs::DEFAULT_NEXT_TRACK));
+        app.borrow_mut().keys = (
+            label(prefs::KEY_PLAY_PAUSE, prefs::DEFAULT_PLAY_PAUSE),
+            label(prefs::KEY_NEXT_TRACK, prefs::DEFAULT_NEXT_TRACK),
+        );
     }
 
     let a = app.clone();
@@ -218,6 +244,18 @@ fn register(m: &mut Mod) {
     let a = app.clone();
     hotkeys::action_now(m, keys.as_ref(), prefs::KEY_NEXT_TRACK, Chord::new(Key::Numpad8), move |g| {
         a.borrow_mut().next(g);
+        Ok(())
+    });
+
+    // Custom station switching actions (bindable in the launcher's Key Bindings).
+    let a = app.clone();
+    m.unbound_action("vicefy_next_station", move |g| {
+        a.borrow_mut().next_custom_station(g);
+        Ok(())
+    });
+    let a = app.clone();
+    m.unbound_action("vicefy_prev_station", move |g| {
+        a.borrow_mut().prev_custom_station(g);
         Ok(())
     });
 
@@ -252,11 +290,13 @@ fn register(m: &mut Mod) {
         Ok(())
     });
 
-    // React at once to getting in or out of a vehicle (car stereo vs. headphones).
+    // React at once to getting in or out of a vehicle (car stereo vs. spatial outside / headphones).
     let a = app.clone();
     m.on_game_event(move |g, ev| {
         if matches!(ev, GameEvent::EnteredVehicle { .. } | GameEvent::LeftVehicle { .. }) {
-            a.borrow_mut().phone.tick(g);
+            let mut app = a.borrow_mut();
+            app.phone.tick(g);
+            app.phone.tick_spatial(g);
         }
         Ok(())
     });
@@ -271,15 +311,21 @@ fn register(m: &mut Mod) {
             app.phone.headphone_hashes = wardrobe::load_headphone_hashes();
             prefs::load(g, &mut app.phone, &mut app.chase);
             let station = prefs::saved_station(g);
+            let custom_name = prefs::saved_custom_station(g);
             app.phone.refresh_stations(g, station);
             app.phone.rescan_local_music();
+            app.phone.rescan_custom_stations(g.now_ms(), custom_name.as_deref());
             app.chase.seed_rng(g.now_ms());
             app.chase.reload_library();
             vlog!(
-                "vicefy v{VERSION}: started (phone {}, stations {}, local tracks {}, headphone items {}; chase {}, {} track(s))",
+                "vicefy v{VERSION}: started (phone {}, radio stations {}, custom stations {} [{} tracks], local tracks {}, spatial {}, live_clock {}, headphones {}; chase {}, {} track(s))",
                 app.phone.enabled,
                 app.phone.catalog.stations.len(),
+                app.phone.custom_stations.len(),
+                app.phone.total_custom_tracks(),
                 app.phone.local_tracks.len(),
+                app.phone.spatial_car_stereo,
+                app.phone.live_radio_clock,
                 app.phone.headphone_hashes.len(),
                 app.chase.enabled,
                 app.chase.library.total(),
@@ -294,9 +340,13 @@ fn register(m: &mut Mod) {
             Ok(Flow::Continue)
         });
         let t = a.clone();
+        g.every(phone::SPATIAL_INTERVAL_MS, move |g| {
+            t.borrow_mut().phone.tick_spatial(g);
+            Ok(Flow::Continue)
+        });
+        let t = a.clone();
         g.every(phone::POLL_INTERVAL_MS, move |g| {
             t.borrow_mut().phone.tick(g);
-            // The radio started on foot: the game plays it only through headphones, so put them on.
             if t.borrow_mut().phone.take_radio_headphones_request() {
                 let _ = g.notify("Vicefy: putting on headphones (on foot the game plays the radio only through them)");
                 vlog!("vicefy: radio started on foot without headphones; putting headphones on");

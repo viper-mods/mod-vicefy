@@ -1,14 +1,25 @@
-# Vicefy (Phone Music & Chase Soundtrack)
+# Vicefy (Custom Radio, Phone Music & Chase Soundtrack)
 
-An in-game phone music player for GTA VI, plus a chase soundtrack.
+A multi-station custom radio, 3D spatial car stereo, phone music player, and police chase soundtrack for GTA VI.
 
-- **Phone Player**: tune and favorite the game's radio stations, or play your own MP3/WAV files
-  from `mods\viper-vicefy\music\`. Now Playing banner, auto-pause in cutscenes and water, and an
-  optional "require headphones on foot" mode. Keys: Play / Pause `Num 7`, Next `Num 8` (next track of your own music, or the next radio station). Starting the radio on foot puts the game's headphones on.
-- **Chase Soundtrack** (formerly Police Chase OST): your own MP3/WAV chase music plays while
-  you're wanted and fades out when you escape. Put tracks in `mods\viper-vicefy\chase\` (or
-  keep using `mods\viper-police-chase-ost\tracks\`), optionally in `low\`, `mid\` and `high\`
-  subfolders by wanted stars.
+- **Custom Radio Stations**: drop subfolders into `mods\viper-vicefy\stations\<Station Name>\` (or
+  subfolders under `mods\viper-vicefy\music\`) to create up to 64 custom radio stations. Recursively
+  scans **MP3, WAV, FLAC, OGG, and M4A** tracks as well as `.m3u` / `.m3u8` / `.pls` playlists and
+  `stream.txt` direct `http://` / `https://` streams. Includes **Live Radio Clock** (continuous
+  real-time broadcast timing), **Fisher-Yates shuffle-without-repeats**, automatic vanilla car radio
+  muting, and bindable `vicefy_next_station` / `vicefy_prev_station` keys.
+- **3D Spatial Car Stereo & Muffling**: step out of your vehicle with custom radio running to hear
+  smooth `0–25 m` distance rolloff, camera-relative stereo panning, and real-time door/window
+  low-pass muffling (snapping cleanly back to full-range stereo when putting on headphones or
+  getting back in).
+- **Phone Player**: tune and favorite GTA VI's built-in radio stations (auto-equips headphones on
+  foot), or play your own tracks from `mods\viper-vicefy\music\`. Now Playing banner, auto-pause in
+  cutscenes and water, and an optional "require headphones on foot" mode. Keys: Play / Pause `Num 7`,
+  Next `Num 8`.
+- **Chase Soundtrack** (formerly Police Chase OST): your own chase music plays while you're wanted
+  and fades out when you escape. Put tracks in `mods\viper-vicefy\chase\` (or keep using
+  `mods\viper-police-chase-ost\tracks\`), optionally in `low\`, `mid\` and `high\` subfolders by
+  wanted stars.
 
 Both parts can be switched off on their own in the Vicefy menu or the launcher's settings page.
 
