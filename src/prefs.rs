@@ -252,10 +252,13 @@ pub fn save_chase(g: &Game<'_>, c: &Chase) {
 
 // --- Police Chase OST --------------------------------------------------------------------------
 
-/// Folders that may hold `mods\`: the game executable's folder and the game folder.
+/// Folders that may hold `mods\`: every candidate root across `viper.exe` and `viper.asi`.
 fn base_dirs() -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for d in [Some(viper::files::game_folder()), files::resolve_game_dir()].into_iter().flatten() {
+    for d in files::all_candidate_roots()
+        .into_iter()
+        .chain([viper::files::game_folder()])
+    {
         let d = files::normalize_dir(&d);
         if !d.is_empty() && !out.iter().any(|o| o.eq_ignore_ascii_case(&d)) {
             out.push(d);
@@ -300,9 +303,13 @@ fn migrate_police_chase_ost(g: &Game<'_>) -> Option<String> {
     let saved = read_first(LEGACY_SETTINGS);
     let toml = read_first(LEGACY_TOML);
     let mut values = legacy_settings(saved.as_deref(), toml.as_deref());
-    let game_dir = files::resolve_game_dir();
-    let legacy_dir = files::resolve_folder(chase::LEGACY_FOLDER, chase::LEGACY_FOLDER, game_dir.as_deref());
-    let had_folder = files::dir_exists(&legacy_dir);
+    let legacy = files::resolve_library_folder(
+        chase::LEGACY_FOLDER,
+        chase::LEGACY_FOLDER,
+        files::LibraryKind::Chase,
+        false,
+    );
+    let had_folder = files::dir_exists(&legacy.path);
     if had_folder && !values.iter().any(|(k, _)| *k == S_CHASE_FOLDER) {
         values.push((S_CHASE_FOLDER, chase::LEGACY_FOLDER.to_string()));
     }
@@ -321,10 +328,13 @@ fn migrate_police_chase_ost(g: &Game<'_>) -> Option<String> {
     vlog!("vicefy: carried over {} Police Chase OST setting(s)", values.len());
     let folder = values.iter().find(|(k, _)| *k == S_CHASE_FOLDER).map(|(_, v)| v.clone());
     Some(match folder {
-        Some(f) => format!(
-            "Vicefy: Police Chase OST is now Vicefy's Chase Soundtrack. Your settings came along; tracks still play from {}",
-            files::short_display_path(&files::resolve_folder(&f, chase::DEFAULT_FOLDER, game_dir.as_deref()), game_dir.as_deref())
-        ),
+        Some(f) => {
+            let resolved = files::resolve_library_folder(&f, chase::DEFAULT_FOLDER, files::LibraryKind::Chase, false);
+            format!(
+                "Vicefy: Police Chase OST is now Vicefy's Chase Soundtrack. Your settings came along; tracks still play from {}",
+                files::short_display_path(&resolved.path, resolved.root.as_deref())
+            )
+        }
         None => "Vicefy: Police Chase OST is now Vicefy's Chase Soundtrack. Your settings came along.".to_string(),
     })
 }

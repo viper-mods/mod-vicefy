@@ -169,16 +169,18 @@ impl Chase {
 
     /// Rescans the chase folder and its tier subfolders. Returns the number of tracks.
     pub fn reload_library(&mut self) -> usize {
-        let game_dir = files::resolve_game_dir();
-        let dir = files::resolve_folder(&self.music_folder, DEFAULT_FOLDER, game_dir.as_deref());
-        if files::same_folder(&self.music_folder, DEFAULT_FOLDER) {
-            files::ensure_dir_all(&dir);
-        }
+        let resolved = files::resolve_library_folder(
+            &self.music_folder,
+            DEFAULT_FOLDER,
+            files::LibraryKind::Chase,
+            files::same_folder(&self.music_folder, DEFAULT_FOLDER),
+        );
+        let dir = resolved.path;
         let scan = |subs: &[&str]| -> Vec<Track> { subs.iter().flat_map(|s| files::scan_audio_dir(&files::join_path(&dir, s))).collect() };
         let general = files::scan_audio_dir(&dir);
-        let low = scan(&["low", "heat1", "heat2"]);
-        let mid = scan(&["mid", "medium", "heat3"]);
-        let high = scan(&["high", "heat4", "heat5", "heat6"]);
+        let low = scan(files::CHASE_LOW_SUBS);
+        let mid = scan(files::CHASE_MID_SUBS);
+        let high = scan(files::CHASE_HIGH_SUBS);
         let mut all: Vec<Track> = Vec::new();
         for t in general.iter().chain(&low).chain(&mid).chain(&high) {
             if !all.iter().any(|e| e.path.eq_ignore_ascii_case(&t.path)) {
@@ -186,14 +188,17 @@ impl Chase {
             }
         }
         vlog!(
-            "vicefy: chase soundtrack: {} track(s) in {dir} (root {}, low {}, mid {}, high {})",
+            "vicefy: chase soundtrack: {} track(s) in {} [{}] (root {}, low {}, mid {}, high {}; searched: {})",
             all.len(),
+            dir,
+            resolved.reason,
             general.len(),
             low.len(),
             mid.len(),
-            high.len()
+            high.len(),
+            resolved.searched.join(" | "),
         );
-        self.library = Library { display_dir: files::short_display_path(&dir, game_dir.as_deref()), general, low, mid, high, all };
+        self.library = Library { display_dir: files::short_display_path(&dir, resolved.root.as_deref()), general, low, mid, high, all };
         self.empty_warned = false;
         self.library.total()
     }

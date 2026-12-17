@@ -187,6 +187,7 @@
           <input id="stations_folder" type="text" class="mono" value="" placeholder="mods\viper-vicefy\stations" />
           <div class="hint">
             Each subfolder inside <code>mods\viper-vicefy\stations\&lt;Station Name&gt;\</code> (and legacy subfolders in <code>mods\viper-vicefy\music\</code>) becomes a custom station (up to 64).
+            Relative paths auto-discover across your game folder, runtime folder (VODKA / VIctory), and <code>%LOCALAPPDATA%\VIper</code> (works with both <code>viper.exe</code> and <code>viper.asi</code>).
           </div>
         </div>
       </div>
@@ -308,7 +309,7 @@
           <input id="chase_music_folder" type="text" class="mono" value="" placeholder="mods\viper-vicefy\chase" />
           <div class="hint">
             Empty: <code>mods\viper-vicefy\chase</code>, or <code>mods\viper-police-chase-ost\tracks</code> if you used Police Chase OST.
-            Relative paths start at the game folder. Optional subfolders: <code>low\</code> (1–2★), <code>mid\</code> (3★), <code>high\</code> (4+★).
+            Relative paths auto-discover across your game folder, runtime folder, and <code>%LOCALAPPDATA%\VIper</code>. Optional subfolders: <code>low\</code> / <code>1star\</code>–<code>2star\</code>, <code>mid\</code> / <code>3star\</code>, <code>high\</code> / <code>4star\</code>–<code>6star\</code>.
           </div>
         </div>
         <div class="field">

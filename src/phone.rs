@@ -417,14 +417,21 @@ impl Phone {
     }
 
     pub fn rescan_local_music(&mut self) {
-        if self.local_dir.is_empty() {
-            self.local_dir = match files::resolve_game_dir() {
-                Some(gd) => files::join_path(&gd, LOCAL_MUSIC_REL),
-                None => LOCAL_MUSIC_REL.to_string(),
-            };
-        }
-        files::ensure_dir_all(&self.local_dir);
+        let resolved = files::resolve_library_folder(
+            "",
+            LOCAL_MUSIC_REL,
+            files::LibraryKind::Music,
+            true,
+        );
+        self.local_dir = resolved.path;
         self.local_tracks = stations::collect_shallow_tracks(&self.local_dir);
+        vlog!(
+            "vicefy: local music: {} track(s) in {} [{}] (searched: {})",
+            self.local_tracks.len(),
+            self.local_dir,
+            resolved.reason,
+            resolved.searched.join(" | "),
+        );
         if self.local_idx >= self.local_tracks.len() {
             self.local_idx = 0;
         }
@@ -438,28 +445,34 @@ impl Phone {
         self.rng ^= seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xA5A5_5A5A_F0F0_0F0F;
         let _ = stations::xorshift64(&mut self.rng);
 
-        let game_dir = files::resolve_game_dir();
-        self.stations_dir = files::resolve_folder(
+        let stations_resolved = files::resolve_library_folder(
             &self.stations_folder,
             stations::DEFAULT_STATIONS_FOLDER,
-            game_dir.as_deref(),
+            files::LibraryKind::Stations,
+            files::same_folder(&self.stations_folder, stations::DEFAULT_STATIONS_FOLDER),
         );
-        if files::same_folder(&self.stations_folder, stations::DEFAULT_STATIONS_FOLDER) {
-            files::ensure_dir_all(&self.stations_dir);
-        }
-        if self.local_dir.is_empty() {
-            self.local_dir = match game_dir.as_deref() {
-                Some(gd) => files::join_path(gd, LOCAL_MUSIC_REL),
-                None => LOCAL_MUSIC_REL.to_string(),
-            };
-        }
-        files::ensure_dir_all(&self.local_dir);
+        self.stations_dir = stations_resolved.path;
+
+        let local_resolved = files::resolve_library_folder(
+            "",
+            LOCAL_MUSIC_REL,
+            files::LibraryKind::Music,
+            true,
+        );
+        self.local_dir = local_resolved.path;
 
         let keep_name = preferred_name
             .map(String::from)
             .or_else(|| self.current_custom_station().map(|s| s.name.clone()));
 
         self.custom_stations = stations::scan_custom_stations(&self.stations_dir, &self.local_dir, seed);
+        vlog!(
+            "vicefy: custom stations: {} station(s) from {} [{}] (searched: {})",
+            self.custom_stations.len(),
+            self.stations_dir,
+            stations_resolved.reason,
+            stations_resolved.searched.join(" | "),
+        );
         self.custom_station_idx = keep_name
             .and_then(|n| self.custom_stations.iter().position(|s| s.name.eq_ignore_ascii_case(&n)))
             .unwrap_or(0);
