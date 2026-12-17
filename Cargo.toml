@@ -1,7 +1,7 @@
 [package]
 name = "viper-vicefy"
 description = "Vicefy: GTA VI multi-station custom radio, 3D spatial car stereo, phone music player (radio stations, favorites, MP3/WAV/FLAC/OGG/M4A & live streams, Now Playing banner, optional headphones mode) and police chase soundtrack."
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false

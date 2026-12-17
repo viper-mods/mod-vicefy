@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.1
+
+- **Cross-launcher (`viper.exe` & `viper.asi` inside VODKA / VIctory / Darner / Scarlett / external launchers) multi-root library discovery**:
+  - All three relative libraries (`mods\viper-vicefy\stations\`, `mods\viper-vicefy\music\`, and `mods\viper-vicefy\chase\`) now automatically discover user tracks, station subfolders, playlists, and `stream.txt` files across the process executable directory, runtime command-line game directory, VIper Launcher's saved game directory (`.viper-update-state.toml` / launcher configs), `%VIPER_HOME%` / `%LOCALAPPDATA%\VIper`, `%VIPER_MODS_DIR%`, and the current working directory.
+  - Explicit absolute paths are always honored directly without rewriting; relative paths prioritize the first root with audio/playlists/streams, then the first root with station subfolders, then the first existing folder, and finally a writable default (falling back to `%LOCALAPPDATA%\VIper` if the runtime folder is read-only), logging the resolved path and all searched roots.
+  - Chase soundtrack also recognizes `1star\`–`6star\` heat-tier subfolders alongside `low\`/`mid\`/`high\` and `heat1\`–`heat6\`.
+
 ## v0.3.0
 
 - **Multi-Station Custom Radio Deck**: every subfolder inside `mods/viper-vicefy/stations/<Station Name>/`
